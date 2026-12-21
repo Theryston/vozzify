@@ -87,12 +87,35 @@ Use `./infra/restore` below only on the first boot of an empty stack.
 Both machines have 2 GiB swap, daily snapshots and private IPs. Lightsail
 allows public SSH from one operator IPv4 only. The API has an attached
 static IPv4. Private service ports are filtered before Docker DNAT.
-Tailscale is for operator access. Traffic between the machines uses Lightsail
+Tailscale is for operator and Metabase access. Traffic between the machines uses Lightsail
 private networking. Next.js reaches the API and web cache on the Docker
 network. The web container has a 384 MiB memory limit, 640 MiB combined
 memory and swap and no host port. Caddy terminates origin TLS for both
 domains. Both A records use the Cloudflare proxy. Only Cloudflare can
 connect to the public web ports. No NAT gateway is provisioned.
+
+## Metabase reporting
+
+After a fresh restore and migrations, run
+`python3 -B infra/ops/metabase.py --client <server-tailscale-ipv4>` from the
+operator checkout. The designated online peer must be named `server`.
+The data host accepts TCP 5436 only from this Tailscale peer. The separate
+temporary DataGrip listener on 5432 keeps its original restrictions.
+
+Edit [Vozzify Production](https://metabase.vozzify.com/admin/databases/2)
+in place. Use the data host's Tailscale IPv4, port 5436, database `vozzify`,
+user `metabase_reader` and SSM SecureString
+`/vozzify/production/MetabaseReaderPassword`. Test the connection and
+verify the Overview and Sessions dashboards. The parameter persists across
+rebuilds. Review new tables and sensitive fields in `ops/metabase.sql`
+before extending grants. The reader's search path masks file locations
+for processing queries. Session metrics have only user IDs and timestamps.
+
+Manual restore pauses an active reporting listener before archival and
+reapplies read access after a successful swap. An uncertain swap or a grant
+failure requires checking the active database before re-enabling reporting.
+If the restored schema predates these grants, finish migrations and rerun
+the Metabase command. Hourly and manual backups keep reporting online.
 
 ## First restore into an empty stack
 

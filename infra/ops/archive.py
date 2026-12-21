@@ -45,6 +45,9 @@ role=data
 if systemctl is-active --quiet vozzify-restore.service; then
   systemctl stop vozzify-restore.service
 fi
+if systemctl is-active --quiet vozzify-metabase.service; then
+  systemctl stop vozzify-metabase.service
+fi
 compose exec -T postgres psql -XAt -U vozzify -d vozzify -v ON_ERROR_STOP=1 \
   -c "SELECT count(*) FROM pg_stat_activity WHERE datname=current_database()
       AND client_addr IS NOT NULL AND client_addr NOT IN ('127.0.0.1', '::1')" | grep -qx 0

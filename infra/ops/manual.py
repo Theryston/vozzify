@@ -110,7 +110,7 @@ def database(data, suffix, operation, stream=subprocess.DEVNULL):
     return remote(data, command, stdin=stream, capture_output=True).stdout.strip()
 
 
-def pause_and_replace(api, data, bucket, suffix):
+def retain_before_restore(api, data, bucket, suffix):
     with archive.paused(api):
         saved = archive.retain(bucket, data)
         for kind in ("postgres", "redis"):
@@ -123,6 +123,18 @@ def pause_and_replace(api, data, bucket, suffix):
             echo {suffix} > /etc/vozzify/restore-review
           fi
         """, stdin=subprocess.DEVNULL)
+
+
+def pause_and_replace(api, data, bucket, suffix):
+    # Archive closes the reporting pool before checking for external clients.
+    check = "if systemctl is-active --quiet vozzify-metabase.service; then echo active; fi"
+    reporting = remote(data, check, stdin=subprocess.DEVNULL, capture_output=True).stdout == b"active\n"
+    try:
+        retain_before_restore(api, data, bucket, suffix)
+    except BaseException:
+        if reporting:
+            remote(data, "systemctl start vozzify-metabase.service", stdin=subprocess.DEVNULL)
+        raise
     # A lost SSH session after COMMIT is ambiguous. Never restart workers
     # against an unknown state or drop the prior database.
     print(f"Rollback database after commit: vozzify_previous_{suffix}", flush=True)
@@ -133,6 +145,16 @@ def pause_and_replace(api, data, bucket, suffix):
               file=sys.stderr)
         raise
     print("Restore committed and hourly backup refreshed. Web, API and workers remain paused.")
+    if reporting:
+        # The new database lacks the grants removed by pg_restore --no-acl.
+        # The caller already holds the data host lock. Keep the listener off
+        # if this dump is too old for the current reporting schema.
+        remote(data, """
+          source /opt/vozzify/lib.sh
+          role=data
+          compose exec -T postgres psql -Xq -v ON_ERROR_STOP=1 -U vozzify -d vozzify
+          systemctl start vozzify-metabase.service
+        """, input=(ROOT / "ops/metabase.sql").read_bytes())
     print("Reconcile BullMQ jobs and external caches before resuming with nub run aws:deploy.")
 
 

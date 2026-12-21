@@ -58,12 +58,15 @@ def validate(settings):
         require(str(network) == settings['VPC_CIDR'], 'canonical VPC_CIDR')
         require(re.fullmatch(r'[a-zA-Z0-9_+/=-]{32,}', settings.get('REVALIDATE_SECRET', '')),
                 'REVALIDATE_SECRET')
-    elif settings.get('RESTORE_CLIENT_IP'):
-        try:
-            client = ipaddress.IPv4Address(settings['RESTORE_CLIENT_IP'])
-        except ValueError:
-            raise SystemExit('Invalid RESTORE_CLIENT_IP') from None
-        require(client in ipaddress.ip_network('100.64.0.0/10'), 'RESTORE_CLIENT_IP')
+    else:
+        for name in ('RESTORE_CLIENT_IP', 'METABASE_CLIENT_IP'):
+            if not settings.get(name):
+                continue
+            try:
+                client = ipaddress.IPv4Address(settings[name])
+            except ValueError:
+                raise SystemExit(f'Invalid {name}') from None
+            require(client in ipaddress.ip_network('100.64.0.0/10'), name)
     for key in keys:
         require(re.fullmatch(r'[a-zA-Z0-9_-]{32,}', settings.get(key, '')), key)
 
@@ -101,6 +104,10 @@ def ingress(settings, public):
         if settings.get('RESTORE_CLIENT_IP'):
             client = settings['RESTORE_CLIENT_IP']
             rules.append(f'    iifname "tailscale0" ip saddr {client} ip daddr 100.64.0.0/10 tcp dport 5432 return')
+        if settings.get('METABASE_CLIENT_IP'):
+            client = settings['METABASE_CLIENT_IP']
+            rules.append(f'    iifname "tailscale0" ip saddr {client} ip daddr 100.64.0.0/10 tcp dport 5436 return')
+            rules.append('    tcp dport 5436 counter drop')
     else:
         network = settings['VPC_CIDR']
         rules.append(f'    ip saddr {network} ip daddr {own} tcp dport {{ 3333, 6380 }} return')
