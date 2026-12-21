@@ -19,7 +19,41 @@ These commands never edit external DNS or Coolify.
 For `aws:up`, `aws:deploy` or `aws:down`, append `--dry-run` to print an offline description without reading credentials
 or changing anything. For a live infrastructure comparison, use `./infra/sst diff`.
 Use one operator checkout at a time. Local locking covers these commands and
-`./infra/restore`. The GitHub workflow validates the scripts without deploying.
+`./infra/restore`. Changes to the SST resources require an operator deployment.
+
+## Production releases from GitHub
+
+The CI workflow compares each push to `main` with the last release confirmed
+by the host. It builds only changed applications, including their shared inputs.
+Both images build on the first run. A newer push supersedes a stale run before
+publication. Failed or skipped releases remain part of the next comparison.
+The Music catalog keeps its separate release pipeline.
+
+Set the Actions repository variables `AWS_DEPLOY_ROLE_ARN` and
+`AWS_DEPLOY_BUCKET` from the SST outputs `deliveryRoleArn` and `deliveryBucket`.
+The IAM trust policy is pinned to this repository's immutable identity and
+main branch. A repository transfer requires a trust policy review. The
+publisher can only request releases and read receipts in the delivery bucket.
+It authenticates with OIDC and has no shell, backup or database access.
+
+On the existing Lightsail API machine a systemd timer checks S3 every minute.
+The operator's public Lightsail deployment installs it. Run
+`python3 -B infra/ops/install_delivery.py` to reconcile it separately after
+an SST deployment. The receiver uses a dedicated host key stored in SSM.
+It accepts only image digests from the two fixed repositories. It shares the
+operation lock with maintenance commands and refuses to deploy during restore
+review. The production job waits for a receipt matching the commit, run,
+attempt and requested digests, then checks the public endpoints.
+
+For a failed deployment inspect `journalctl -u vozzify-delivery.service` and
+the API and web log groups. A failed health check during replacement triggers
+image rollback. Database migrations are not reversed and must support the
+previous API. A failed public check after host confirmation needs investigation.
+Before retrying an interrupted deployment, check the running containers and
+the last receipt. To retry, rerun the workflow for the current head of main.
+For manual recovery, supply both known-good digests to `nub run aws:deploy`.
+Coordinate manual deployments with Actions and reconcile the running versions
+before resuming automation.
 
 ## Production logs
 

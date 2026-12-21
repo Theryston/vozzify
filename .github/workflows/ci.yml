@@ -7,7 +7,8 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Serial main runs read the receipt left by the last successful deployment.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
@@ -23,6 +24,9 @@ jobs:
 
       - name: Test main-to-dev sync
         run: bash .github/scripts/sync-main-to-dev.test.sh
+
+      - name: Test production planning and delivery
+        run: python3 -B -m unittest discover -s .github/scripts -p 'test_production*.py'
 
       - uses: nubjs/setup-nub@v0
         with:
@@ -321,3 +325,99 @@ jobs:
           # .lighthouseci is a hidden folder, skipped by default.
           include-hidden-files: true
           retention-days: 14
+
+  production-plan:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      api: ${{ steps.plan.outputs.api }}
+      web: ${{ steps.plan.outputs.web }}
+      infra: ${{ steps.plan.outputs.infra }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          aws-region: sa-east-1
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: plan-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Compare the production revision with this push
+        id: plan
+        env:
+          DELIVERY_BUCKET: ${{ vars.AWS_DEPLOY_BUCKET }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: python3 -B .github/scripts/production_plan.py
+
+  aws-infrastructure:
+    needs: production-plan
+    if: needs.production-plan.outputs.infra == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/aws-infrastructure.yml
+
+  api-image:
+    needs: production-plan
+    if: needs.production-plan.outputs.api == 'true'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/api-image.yml
+
+  web-image:
+    needs: production-plan
+    if: needs.production-plan.outputs.web == 'true'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/web-image.yml
+
+  deploy-production:
+    needs: [check, e2e-api, e2e-catalog, e2e-web, lighthouse, production-plan, aws-infrastructure, api-image, web-image]
+    # A deliberately skipped image is expected for a single-service release.
+    # A failed check or a missing expected image must never publish a request.
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      !cancelled() && !failure() &&
+      needs.production-plan.result == 'success' &&
+      needs.check.result == 'success' && needs.e2e-api.result == 'success' &&
+      needs.e2e-catalog.result == 'success' && needs.e2e-web.result == 'success' &&
+      needs.lighthouse.result == 'success' &&
+      (needs.production-plan.outputs.api == 'true' || needs.production-plan.outputs.web == 'true') &&
+      (needs.production-plan.outputs.infra == 'false' || needs.aws-infrastructure.result == 'success') &&
+      (needs.production-plan.outputs.api == 'false' || needs.api-image.result == 'success') &&
+      (needs.production-plan.outputs.web == 'false' || needs.web-image.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      API_DIGEST: ${{ needs.api-image.outputs.digest }}
+      WEB_DIGEST: ${{ needs.web-image.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Require every requested image digest
+        env:
+          API_REQUIRED: ${{ needs.production-plan.outputs.api }}
+          WEB_REQUIRED: ${{ needs.production-plan.outputs.web }}
+        run: |
+          [[ "$API_REQUIRED" == false && -z "$API_DIGEST" || "$API_REQUIRED" == true && "$API_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          [[ "$WEB_REQUIRED" == false && -z "$WEB_DIGEST" || "$WEB_REQUIRED" == true && "$WEB_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          aws-region: sa-east-1
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: deploy-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Release selected images and verify production
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DELIVERY_BUCKET: ${{ vars.AWS_DEPLOY_BUCKET }}
+        run: python3 -B .github/scripts/production_release.py

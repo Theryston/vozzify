@@ -13,19 +13,11 @@ on:
       - tsconfig.base.json
       - .github/workflows/api-image.yml
       - .github/scripts/test-api-image.sh
-  push:
-    branches: [main]
-    paths:
-      - apps/api/**
-      - packages/contracts/**
-      - apps/*/package.json
-      - packages/*/package.json
-      - package.json
-      - nub.lock
-      - .node-version
-      - tsconfig.base.json
-      - .github/workflows/api-image.yml
-      - .github/scripts/test-api-image.sh
+  workflow_call:
+    outputs:
+      digest:
+        description: Immutable GHCR image digest
+        value: ${{ jobs.image.outputs.digest }}
 
 concurrency:
   group: api-image-${{ github.ref }}
@@ -37,6 +29,9 @@ permissions:
 
 jobs:
   image:
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -86,6 +81,7 @@ jobs:
 
       # PRs validate the image locally; main only builds and publishes it.
       - name: Build and publish
+        id: build
         uses: docker/build-push-action@v7
         with:
           context: .

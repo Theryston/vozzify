@@ -5,12 +5,7 @@ on:
       - infra/**
       - package.json
       - .github/workflows/aws-infrastructure.yml
-  push:
-    branches: [main]
-    paths:
-      - infra/**
-      - package.json
-      - .github/workflows/aws-infrastructure.yml
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -38,12 +33,14 @@ jobs:
           node infra/web/hosting.test.ts
           node infra/monitor/monitor.test.mjs
           node infra/logging.test.mjs
+          node infra/delivery.test.mjs
       - name: Check deployment and recovery
         run: |
           nub run aws:up --dry-run
           nub run aws:deploy --dry-run
           nub run aws:down --dry-run
           python3 -B -m unittest discover -s infra/ops
+          python3 -B -m unittest discover -s infra/delivery
           python3 -B infra/hosts/test_hosts.py
           python3 -B -m unittest discover -s infra/monitor
           python3 -B -m unittest discover -s infra/logging

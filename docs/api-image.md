@@ -10,16 +10,15 @@ checks native image processing, ffmpeg, migrations (including a second run),
 and HTTP liveness/readiness. It uses fake integration credentials and an
 isolated Docker network. It removes its containers, network and temporary files.
 
-A push to `main` only builds and publishes the image to
+A push to `main` that affects the API builds and publishes the image to
 `ghcr.io/theryston/vozzify/api` with `latest` and `sha-<short-commit>` tags.
 It does not repeat the checks or smoke tests already run on the pull request.
 Publication uses the workflow's `GITHUB_TOKEN` with `packages: write`.
 BuildKit caches layers separately from the other applications.
 
-Production publications are serialized to keep the `latest` tag ordered.
-The workflow does not deploy to Coolify. Once publication succeeds,
-run `nub run aws:deploy` from the production checkout to resolve and
-release the API and web images. For a specific version, pass the API's
+Production publications are serialized. After CI passes, the Lightsail
+host retrieves the approved image by digest, runs migrations and checks
+readiness. For a manual release, use `nub run aws:deploy` with the API's
 `--digest sha256:...` and the site's `--web-digest sha256:...`.
 See the [AWS runbook](../infra/README.md).
 

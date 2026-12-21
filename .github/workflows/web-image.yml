@@ -15,21 +15,11 @@ on:
       - .github/workflows/web-image.yml
       - .github/scripts/test-web-image.sh
       - .github/scripts/deploy-coolify*
-  push:
-    branches: [main]
-    paths:
-      - apps/web/**
-      - packages/contracts/**
-      - packages/design-tokens/**
-      - apps/*/package.json
-      - packages/*/package.json
-      - package.json
-      - nub.lock
-      - .node-version
-      - tsconfig.base.json
-      - .github/workflows/web-image.yml
-      - .github/scripts/test-web-image.sh
-      - .github/scripts/deploy-coolify*
+  workflow_call:
+    outputs:
+      digest:
+        description: Immutable GHCR image digest
+        value: ${{ jobs.image.outputs.digest }}
 
 concurrency:
   group: web-image-${{ github.ref }}
@@ -41,6 +31,9 @@ permissions:
 
 jobs:
   image:
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -91,6 +84,7 @@ jobs:
 
       # PRs validate the container; main builds and publishes after PR checks.
       - name: Build and publish
+        id: build
         uses: docker/build-push-action@v7
         with:
           context: .
