@@ -4,6 +4,21 @@ Run the commands below at the repository root. The SST stack uses the
 `production` stage in São Paulo. CloudFront is global. The default mode is
 `restore`. This workflow never edits external DNS or Coolify.
 
+## Everyday commands
+
+| Command | Effect |
+| --- | --- |
+| `nub run aws:up` | Provision in restore mode, wait for SSH, prepare the hosts and check both private networking and backups. Reuse healthy servers. |
+| `nub run aws:deploy` | Pin the currently published API from GHCR and build the web from this checkout. Stage only in restore mode. Release both in preview/public. |
+| `nub run aws:down` | After interactive confirmation, archive both data stores and delete the application infrastructure, including both disks and the static IP. |
+
+Append `--dry-run` to print an offline description without reading credentials
+or changing anything. For a live infrastructure comparison, use `./infra/sst diff`.
+Use one operator checkout at a time. Local locking covers these commands and
+`./infra/restore`. The GitHub workflow validates the scripts without deploying.
+
+## Layout
+
 | Host or service | Restore phase | Later |
 | --- | --- | --- |
 | API Lightsail, 1 GB RAM, 2 vCPUs, 40 GB disk | Web Redis with a 96 MiB limit, pinned API image | API, embedded workers, FFmpeg and Caddy |
@@ -59,7 +74,7 @@ manual import bypasses its checks and completion marker.
 
 ## Reproduce the restore environment
 
-Use Node from `.node-version`, nub, Python 3.11+, OpenSSH, Docker Compose
+Use Node from `.node-version`, nub, Python 3.11+, OpenSSH, Docker Compose, Buildx
 and an authenticated AWS CLI profile for the intended account. Preserve
 the SST state and the SSH host pins securely. The stack protects persistent
 resources and uses SSM SecureStrings for generated credentials. A fresh
@@ -79,32 +94,20 @@ The first connection pins the AWS host key or, when Lightsail omits it,
 trusts the first connection to the new instance IP reported by AWS.
 Verify any changed host fingerprint independently.
 
-```sh
-./infra/sst install
-./infra/sst diff
-./infra/sst deploy
-python3 -B infra/ops/provision.py
-python3 -B infra/ops/peer.py
-python3 -B infra/ops/tailnet.py api
-python3 -B infra/ops/tailnet.py data
-python3 -B infra/ops/verify.py --enable-backups
-python3 -B infra/ops/roundtrip.py
-```
-
-Wait for the new instances to be running before provisioning. Enroll both
-servers through the Tailscale login links. The round trip uses disposable
+Run `nub run aws:up` and follow any Tailscale login links for new machines.
+This leaves the database ready for a manual restore. On a live preview or
+public stack it only verifies the installation. For an optional recovery
+exercise before importing, `python3 -B infra/ops/roundtrip.py` uses disposable
 databases on the data VM. Confirm the SNS subscription by email for backup
 alerts. The account-wide USD 30 monthly budget alerts on actual or forecast
 spend before credits. It does not cap costs. The AWS Free account plan can
 end before the credits expire. Check the plan deadline before serving users.
 
-Use the approved API digest from the release. Keep the full pinned image
-reference in the optional `image` field of the local settings to preserve
-the selection on a repeat bootstrap.
-
-```sh
-python3 -B infra/ops/release.py stage --digest "$DIGEST"
-```
+The first boot resolves the latest published API image unless a full
+`ghcr.io/theryston/vozzify/api@sha256:...` is pinned as `image` in settings.
+Deploy resolves the latest digest again unless given `--digest sha256:...`.
+Successful staging saves the selection for subsequent boots. Local API
+edits require an image publication through the existing release workflow.
 
 While still in restore mode, set `previewDiff` to true temporarily to include
 the web in `./infra/sst diff`. This builds the app and exercises the packaged
@@ -121,14 +124,14 @@ rollback. Review [capacity and costs](../docs/research/aws-sao-paulo-hosting.md)
    0600 file outside the repository. Follow [the template](hosts/integrations.env.example).
    Keep the existing Better Auth secret, provider credentials and private
    bucket. Omit unused optional keys. Do not paste values into shell arguments.
-   Run `python3 -B infra/ops/release.py stage --digest "$DIGEST" --integrations "$FILE"`.
+   Use `nub run aws:deploy --integrations "$FILE"` in restore mode to stage it.
+   Keep the source file securely backed up for reprovisioning.
 2. After checking source writes, pending jobs, the final restore and its
    backup, set `mode` to `preview`. Run
-   `python3 -B infra/ops/release.py activate --old-writers-stopped` only
-   when it is safe to process real jobs. This applies migrations, indexes
-   Sonic, starts API workers and checks private readiness.
-3. Review `./infra/sst diff` and run `./infra/sst deploy` for a public
-   CloudFront preview URL. It has no custom DNS. Browser calls still target
+   `nub run aws:deploy` and confirm first activation only when it is safe
+   to process real jobs. This applies migrations, indexes Sonic, starts API
+   workers, checks private readiness and deploys the web.
+3. Check the public CloudFront preview URL. It has no custom DNS. Browser calls still target
    the production API hostname. Test with controlled traffic. Check SSR,
    cookies, revalidation, Redis, images, IPv6, redirects, health, queue
    latency and concurrent FFmpeg jobs. Buffered SSR responses must fit the
@@ -136,10 +139,44 @@ rollback. Review [capacity and costs](../docs/research/aws-sao-paulo-hosting.md)
    Avoid concurrent writers and assess whether the API needs 2 GB.
 4. Only on a separately agreed cutover, supply a validated us-east-1 ACM
    certificate ARN as `certificate`, set `mode` to `public`, then review
-   and deploy. This adds the apex to CloudFront and permits API ports 80
-   and 443. Coordinate API DNS with `python3 -B infra/ops/release.py public`
-   for Caddy TLS, then web DNS. Test authentication, search and playback.
+   and run `nub run aws:deploy`. This adds the apex to CloudFront, permits
+   API ports 80 and 443 and starts Caddy. Coordinate API DNS with Caddy TLS,
+   then web DNS. Test authentication, search and playback.
    Reconcile writes before any rollback. Never start both sets of workers.
-5. Subsequent API releases use `stage` then `release`. Keep external
+5. Subsequent releases use `nub run aws:deploy`. Keep external
    integrations, R2, Music catalog and RunPod in place. Preserve old
    resources until the cutover and backups have been verified.
+
+## Remove and rebuild
+
+Before `nub run aws:down`, stop external writes, preserve the integration
+file and remove any live DNS records targeting resources being released.
+The new static IP and distribution can differ after a rebuild. The command
+requires a terminal and an exact confirmation. It stops Caddy and API
+workers, closes the temporary SQL listener, uploads a fresh PostgreSQL dump
+and saves the queue Redis RDB. The operator needs read/write permissions
+on the backup bucket and local temporary space for the RDB. The command
+checks both S3 objects for encryption, size, checksum and no expiration.
+
+After verification, SST removes the web, dedicated subnets and monitoring
+and lifts the deletion guard on the two machines. A second deploy deletes
+the hosts and static IP and deactivates the backup writer key. Tailscale
+logout may leave old device entries in the admin console. The default VPC
+and regional Lightsail peering are shared. They remain, along with SST state,
+encrypted settings, budget, SNS subscription and the private backup bucket.
+S3 storage continues to incur charges. Existing hourly and daily backups
+keep their normal lifecycle. The final pair under `retained/` has no expiry.
+
+If interrupted after archival, leave the writers stopped and repeat
+`nub run aws:down` from this checkout. It validates the stored instance
+identities and both archives before resuming. Do not remove
+`infra/.local/shutdown.json` or run a competing deployment.
+
+After completion, `infra/.local/last-shutdown.json` records both keys. Use
+`nub run aws:up`, download the selected `postgres.dump` to a private path
+and follow the restore procedure above. A dump from an empty installation
+contains no application tables. Use the original source backup in that
+case. Restore or reconcile the queue separately before activation. Verify
+`queue.rdb` on an isolated Redis 8 with a fresh volume and AOF disabled,
+then enable AOF and check the rewrite before normal startup. Never replay
+jobs automatically. The web cache and Sonic index can be regenerated.

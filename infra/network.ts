@@ -78,15 +78,21 @@ export function createNetwork(apiIp: $util.Output<string>) {
   });
   const table = privateRouting(block.vpcId, peer, apiIp);
   const subnets = ['a', 'b'].map((zone, index) => {
-    const subnet = new aws.ec2.Subnet(`WebSubnet${zone}`, {
-      vpcId: vpc,
-      availabilityZone: `sa-east-1${zone}`,
-      cidrBlock: `172.31.${240 + index}.0/24`,
-      ipv6CidrBlock: block.ipv6CidrBlock.apply((cidr) =>
-        subnetBlock(cidr, index + 1),
-      ),
-      mapPublicIpOnLaunch: false,
-    });
+    // The stack retains data by default. Keeping these subnets would block
+    // removal of the IPv6 block and reuse of the CIDRs on the next boot.
+    const subnet = new aws.ec2.Subnet(
+      `WebSubnet${zone}`,
+      {
+        vpcId: vpc,
+        availabilityZone: `sa-east-1${zone}`,
+        cidrBlock: `172.31.${240 + index}.0/24`,
+        ipv6CidrBlock: block.ipv6CidrBlock.apply((cidr) =>
+          subnetBlock(cidr, index + 1),
+        ),
+        mapPublicIpOnLaunch: false,
+      },
+      { retainOnDelete: false },
+    );
     new aws.ec2.RouteTableAssociation(`WebRoute${zone}`, {
       routeTableId: table.id,
       subnetId: subnet.id,

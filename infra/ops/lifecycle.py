@@ -1,0 +1,149 @@
+"""Single-command AWS operations for the Vozzify production stage."""
+import argparse
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+import bootstrap
+import control
+import release
+import shutdown
+from cloud import ROOT, connection, outputs, remote, settings
+
+PLANS = {
+    "up": "Provision the protected stack, prepare both hosts, enroll Tailscale and verify backups. "
+          "In preview/public, verify the running installation instead. Never start workers.",
+    "deploy": "Resolve the published API digest and build Next.js from this checkout. "
+              "Restore mode only stages the API and previews the web plan. "
+              "Preview/public mode requires a restored database before activation.",
+    "down": "Ask for confirmation, pause writes, verify retained PostgreSQL and Redis archives in S3, "
+            "then remove web, monitoring, both machines and the static IP. Keep the backup bucket, "
+            "credentials, budget, notification topic, shared networking and SST state. Do not edit DNS.",
+}
+
+
+def arguments():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="action", required=True)
+    for action, plan in PLANS.items():
+        command = commands.add_parser(action, help=plan, description=plan)
+        command.add_argument("--dry-run", action="store_true", help="Print the workflow without AWS access")
+        if action == "deploy":
+            command.add_argument("--digest", help="Specific sha256 digest instead of the latest published API")
+            command.add_argument("--integrations", type=Path, help="Private file with integration values")
+    return parser.parse_args()
+
+
+def published_image():
+    digest = subprocess.check_output([
+        "docker", "buildx", "imagetools", "inspect", release.IMAGE + ":latest",
+        "--format", "{{.Manifest.Digest}}",
+    ], text=True).strip()
+    return release.pinned(digest)
+
+
+def remember_image(config, image):
+    if config.get("image") != image:
+        control.write_json(control.LOCAL / "settings.json", config | {"image": image})
+
+
+def run(script, *args):
+    subprocess.run([sys.executable, "-B", str(ROOT / "ops" / f"{script}.py"), *args], check=True)
+
+
+def up(config):
+    if config["mode"] != "restore":
+        run("verify")
+        print("The application stack already exists. Use aws:deploy to update it.")
+        return
+    image = config.get("image") or published_image()
+    if release.pinned(image.partition("@")[2]) != image:
+        raise SystemExit("Unexpected API image")
+    prior = ROOT / ".sst/outputs.json"
+    if prior.exists() and outputs().get("web"):
+        raise SystemExit("A web deployment exists. Check the configured mode before running aws:up.")
+    control.sst("deploy")
+    bootstrap.prepare(config, image)
+    remember_image(config, image)
+    print("Hosts verified. If the database is empty, run ./infra/restore /path/to/vozzify.dump.")
+
+
+def release_mode(config):
+    with connection("api") as ssh:
+        state = remote(ssh, """
+          if test -f /etc/vozzify/activated; then echo active; else echo staged; fi
+        """, stdout=subprocess.PIPE, text=True).stdout.strip()
+    if state not in ("staged", "active"):
+        raise SystemExit("Unrecognized API state")
+    if config["mode"] == "restore":
+        if state != "staged":
+            raise SystemExit("An active API requires preview or public mode")
+        return "stage"
+    with connection("data") as ssh:
+        remote(ssh, "test -f /etc/vozzify/restored && systemctl is-active --quiet vozzify-backup.timer")
+    if state == "active":
+        return "release"
+    control.confirm(
+        "Starting real workers can send email and process media. Confirm the restore, "
+        "the final backup and that all old writers have stopped and pending jobs are reconciled.",
+        "ACTIVATE vozzify/production",
+    )
+    return "activate"
+
+
+def deploy(config, args):
+    if not (ROOT / ".sst/outputs.json").exists() or not outputs().get("apiIp"):
+        raise SystemExit("Run nub run aws:up before deploying")
+    image = release.pinned(args.digest) if args.digest else published_image()
+    print(f"Selected {image}", flush=True)
+    flags = []
+    if args.integrations:
+        release.validate_env(args.integrations)
+        flags = ["--integrations", str(args.integrations.resolve())]
+    mode = release_mode(config)
+    if mode == "stage":
+        control.sst("diff", "web-plan")
+    else:
+        control.sst("diff")
+    run("release", "stage", "--digest", image.split("@")[1], *flags)
+    remember_image(config, image)
+    if mode == "stage":
+        print("Restore mode. API staged, web build checked. No workers started or web published.")
+        return
+    run("release", mode, *(["--old-writers-stopped"] if mode == "activate" else []))
+    control.sst("deploy")
+    if config["mode"] == "public":
+        run("release", "public")
+    run("verify")
+
+
+def main():
+    os.umask(0o077)
+    args = arguments()
+    if args.dry_run:
+        print(f"Dry run, no changes. {PLANS[args.action]}")
+        return
+    with control.exclusive(args.action):
+        config = settings()
+        if config["mode"] not in ("restore", "preview", "public"):
+            raise SystemExit("Unknown operation mode")
+        if not (ROOT / ".sst/platform/config.d.ts").is_file():
+            control.sst("install")
+        if args.action == "up":
+            up(config)
+        elif args.action == "deploy":
+            deploy(config, args)
+        else:
+            shutdown.down(config)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except subprocess.CalledProcessError as error:
+        sys.exit(f"Operation failed (exit {error.returncode}). Check the last step before retrying.")
+    except (OSError, ValueError, KeyError) as error:
+        sys.exit(f"AWS operation stopped: {error}")
+    except KeyboardInterrupt:
+        sys.exit("Interrupted. Check the deployment status before retrying.")

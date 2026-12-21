@@ -48,7 +48,7 @@ function bucketForDumps() {
   return bucket;
 }
 
-export function createBackups() {
+export function createBackups(offline: boolean) {
   const bucket = bucketForDumps();
   // Lightsail has no EC2 instance profile. Only the backup process gets this key.
   const user = new aws.iam.User('BackupWriter', {
@@ -72,7 +72,10 @@ export function createBackups() {
       ],
     }),
   });
-  const key = new aws.iam.AccessKey('BackupWriterKey', { user: user.name });
+  const key = new aws.iam.AccessKey('BackupWriterKey', {
+    user: user.name,
+    status: offline ? 'Inactive' : 'Active',
+  });
   parameter('BackupKeyId', key.id);
   parameter('BackupSecret', key.secret);
   return bucket;

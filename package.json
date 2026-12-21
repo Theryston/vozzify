@@ -13,6 +13,9 @@
     "test:cov": "turbo run test:cov",
     "test:mutation": "turbo run test:mutation",
     "test:e2e": "turbo run test:e2e",
+    "aws:up": "python3 -B infra/ops/lifecycle.py up",
+    "aws:down": "python3 -B infra/ops/lifecycle.py down",
+    "aws:deploy": "python3 -B infra/ops/lifecycle.py deploy",
     "infra:up": "docker compose up -d",
     "infra:down": "docker compose down"
   },

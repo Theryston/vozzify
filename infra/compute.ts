@@ -1,4 +1,9 @@
-function machine(role: 'data' | 'api', sshIp: string, publish: boolean) {
+function machine(
+  role: 'data' | 'api',
+  sshIp: string,
+  publish: boolean,
+  protect: boolean,
+) {
   const id = role === 'data' ? 'Data' : 'Api';
   const server = new aws.lightsail.Instance(
     id,
@@ -15,7 +20,7 @@ function machine(role: 'data' | 'api', sshIp: string, publish: boolean) {
       },
       tags: { Project: 'vozzify', Role: role },
     },
-    { protect: true },
+    { protect },
   );
   const http = role === 'api' && publish ? [80, 443] : [];
   new aws.lightsail.InstancePublicPorts(`${id}Firewall`, {
@@ -31,9 +36,9 @@ function machine(role: 'data' | 'api', sshIp: string, publish: boolean) {
   return server;
 }
 
-export function createHosts(sshIp: string, publish: boolean) {
-  const api = machine('api', sshIp, publish);
-  const data = machine('data', sshIp, false);
+export function createHosts(sshIp: string, publish: boolean, protect = true) {
+  const api = machine('api', sshIp, publish, protect);
+  const data = machine('data', sshIp, false, protect);
   const address = new aws.lightsail.StaticIp('ApiAddress', {
     name: 'vozzify-api',
   });

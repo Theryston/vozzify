@@ -8,6 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "ops"))
 from cloud import connection, remote, settings
+from control import exclusive
 
 
 def main():
@@ -21,7 +22,7 @@ def main():
         stream.seek(0)
         if settings()["mode"] != "restore":
             sys.exit("Restore refused outside the restore phase")
-        with connection("data") as ssh:
+        with exclusive("restore"), connection("data") as ssh:
             remote(ssh, "cd /opt/vozzify && bash restore.sh", stdin=stream)
 
 

@@ -38,6 +38,19 @@ nub run test:cov     # unit tests + coverage thresholds (what CI runs)
 
 To run a single app: `nub run dev --filter=web` (or `api`, `music-catalog`).
 
+### AWS production
+
+See the [AWS runbook](infra/README.md) for initial setup and recovery.
+These commands operate on São Paulo. Append `--dry-run` for an offline summary.
+
+```sh
+nub run aws:up       # prepare both servers for restore
+nub run aws:deploy   # stage in restore mode, release in preview/public
+nub run aws:down     # confirm, archive PostgreSQL and Redis, then delete the application
+```
+
+### Local development
+
 For local native runs, use `cd apps/mobile && nub run android` or
 `nub run ios`. See `apps/mobile/CLAUDE.md` for mobile setup and checks.
 

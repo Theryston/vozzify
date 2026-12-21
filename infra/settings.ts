@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { isIPv4 } from 'node:net';
 
 export function validateSettings(value: unknown) {
@@ -40,4 +40,32 @@ export function loadSettings() {
   return validateSettings(
     JSON.parse(readFileSync('.local/settings.json', 'utf8')),
   );
+}
+
+// The marker only blocks conflicting deployments. A stale file must never
+// turn an ordinary deploy into an instruction to delete resources.
+export function operation(
+  action: string | undefined,
+  command: string,
+  account: string,
+) {
+  const path = '.local/shutdown.json';
+  if (action === 'retire' || action === 'offline') {
+    if (command === 'diff') return action;
+    const pending = JSON.parse(readFileSync(path, 'utf8'));
+    if (
+      command !== 'deploy' ||
+      pending.account !== account ||
+      pending.phase !== action ||
+      !pending.archive?.postgres ||
+      !pending.archive.redis
+    ) {
+      throw new Error('Missing verified shutdown record');
+    }
+    return action;
+  }
+  if (existsSync(path)) throw new Error('Finish aws:down before deploying');
+  if (action === 'web-plan' && command === 'diff') return action;
+  if (action) throw new Error('Invalid SST operation');
+  return 'normal';
 }
