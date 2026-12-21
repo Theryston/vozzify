@@ -16,7 +16,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dump", type=Path, help="PostgreSQL 17 custom-format backup")
     args = parser.parse_args()
-    with args.dump.open("rb") as stream:
+    # SSH inherits the kernel offset. Buffered read-ahead can leave it past
+    # the header even after Python seeks back within its own buffer.
+    with args.dump.open("rb", buffering=0) as stream:
         if stream.read(5) != b"PGDMP":
             parser.error("Expected a pg_dump -Fc archive")
         stream.seek(0)
