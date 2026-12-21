@@ -60,6 +60,9 @@ function updateLooping({
   setCentered,
   transitionFocus,
 }: LoopingUpdate): void {
+  // A hidden Activity has no dimensions. Keep the carousel and scroll
+  // offset intact until it can actually be measured again.
+  if (track.clientWidth === 0) return;
   const width = segmentWidth(track);
   const contentWidth = looping ? width : track.scrollWidth;
   const overflow =
@@ -135,10 +138,11 @@ export function useLooping(
   const transitionFocus = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
     const track = trackRef.current;
-    if (!track || !looping) return;
+    // Revealing an Activity replays layout effects with the prior scrollLeft.
+    if (!track || !looping || centered) return;
     centerOnMiddleCopy(track);
     setCentered(true);
-  }, [looping, trackRef]);
+  }, [centered, looping, trackRef]);
   useLoopingObservation(trackRef, {
     looping,
     exhausted,
@@ -154,10 +158,22 @@ export function useRecenterOnScroll(
   looping: boolean,
   setCenter: Dispatch<SetStateAction<number>>,
 ): void {
-  useEffect(() => {
+  const offset = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
     const track = trackRef.current;
-    if (!track || !looping) return;
-    const update = () => recenter(track, setCenter);
+    if (!track || !looping) {
+      offset.current = undefined;
+      return;
+    }
+    // History can reset a hidden scroller to zero while React preserves
+    // the logical copy. Restore its position before the row is painted.
+    if (offset.current !== undefined) track.scrollLeft = offset.current;
+    offset.current = track.scrollLeft;
+    const update = () => {
+      if (!track.clientWidth) return;
+      recenter(track, setCenter);
+      offset.current = track.scrollLeft;
+    };
     track.addEventListener('scroll', update, { passive: true });
     return () => track.removeEventListener('scroll', update);
   }, [looping, setCenter, trackRef]);

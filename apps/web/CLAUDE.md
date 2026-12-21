@@ -196,6 +196,20 @@ leaf possible and pass server-fetched data down as props.
 
 ### Performance checklist
 
+- Use `Link` from `@/lib/i18n/navigation` for in-app links. It uses Next's
+  router, prepares the shell in the viewport and requests the full page on
+  pointer or keyboard intent. Use `next/link` directly for external URLs and
+  same-page fragments. Never render a raw JSX anchor. Home Track destinations
+  use `TrackLink` so click attribution stays separate from the route cache key.
+  It sets `prefetchOnIntentOnly` because even a shell request runs the Track
+  lookup in the proxy. Scrolling a row must not issue a lookup per card.
+- Keep the initial server render. Wrap primary route skeletons in
+  `NavigationFallback` so the previous page stays visible for up to 250 ms
+  during client transitions. Keep nested loading states independent.
+  Use `useListScroll` for lists that should resume when revisited via a Link.
+- The browser reuses recently visited dynamic routes for 60 seconds. Refresh
+  the router on session changes and use `RetryLink` to retry a failed server
+  read on the current page. Never cache personalized data in the shared cache.
 - `next/image` with correct `sizes` for all images; `next/font` for fonts.
 - Heavy client-only libraries (YouTube player, Tone.js, pitch detection,
   Lottie) are loaded with dynamic `import()` only on the pages that need them.

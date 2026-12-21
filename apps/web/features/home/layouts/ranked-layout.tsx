@@ -1,7 +1,8 @@
 import type { HomeRankedRow } from '@vozzify/contracts';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 
 import { TrackCoverArt } from '@/features/tracks/components/track-cover-art';
+import { TrackLink } from '@/features/tracks/components/track-link';
 import { noteName } from '@/lib/music-notes';
 import { creditText } from '@/lib/track-credit';
 import { SponsoredNotice } from '../components/sponsored-notice';
@@ -36,7 +37,6 @@ export function RankedLayout({
   priority: boolean;
 }) {
   const t = useTranslations();
-  const locale = useLocale();
   const { key, params } = row.title;
   if (!isHomeRowTitleKey(key)) return null;
   const headingId = rowHeadingId(row.id);
@@ -51,8 +51,8 @@ export function RankedLayout({
       <ol className={RANKED_LIST_CLASS}>
         {row.items.map((track, index) => (
           <li key={track.id}>
-            <a
-              href={`/${locale}/tracks/${track.id}`}
+            <TrackLink
+              trackId={track.id}
               className={RANKED_ITEM_CLASS}
               data-home-item-id={track.id}
               data-home-item-position={index}
@@ -77,7 +77,7 @@ export function RankedLayout({
                     : null}
                 </span>
               </span>
-            </a>
+            </TrackLink>
           </li>
         ))}
       </ol>

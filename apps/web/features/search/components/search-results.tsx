@@ -10,6 +10,7 @@ import { RequestTrackCard } from '@/features/tracks/components/request-track-car
 import { TrackCard } from '@/features/tracks/components/track-card';
 import { TrackCardGrid } from '@/features/tracks/components/track-card-grid';
 import { TrackCardMoreSkeletons } from '@/features/tracks/components/track-card-skeleton';
+import { useListScroll } from '@/hooks/use-list-scroll';
 
 import { useSearchResults } from '../hooks/use-search-results';
 import { signInToRequestHref } from '../request-sign-in';
@@ -84,6 +85,7 @@ export function SearchResults({
   query: string;
   searchPath: string;
 }) {
+  useListScroll();
   const t = useTranslations('search');
   const results = useSearchResults({ query });
   const {

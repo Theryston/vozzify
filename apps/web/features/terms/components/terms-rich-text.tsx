@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 // The contact address and the source repository live here, not in the
@@ -13,14 +14,14 @@ const linkClassName =
 function termsLink(href: string, opensNewTab: boolean) {
   return function TermsLink(chunks: ReactNode) {
     return (
-      <a
+      <Link
         href={href}
         target={opensNewTab ? '_blank' : undefined}
         rel={opensNewTab ? 'noopener noreferrer' : undefined}
         className={linkClassName}
       >
         {chunks}
-      </a>
+      </Link>
     );
   };
 }

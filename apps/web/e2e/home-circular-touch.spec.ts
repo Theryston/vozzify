@@ -83,6 +83,9 @@ test('native touch swipes cross both circular Home Track boundaries', async ({
   await expect(row.getByRole('button', { name: /Scroll row/ })).toHaveCount(0);
   await expect(track).toHaveCSS('scroll-snap-type', 'none');
   const cdp = await context.newCDPSession(page);
+  // CDP uses seconds. Give the finger time to stop before lifting it so
+  // runner speed cannot turn a drag into a fling across several copies.
+  let gestureTime = Date.now() / 1000;
 
   const swipe = async (direction: 'left' | 'right') => {
     const previous = await visibleTrackIds(track);
@@ -91,7 +94,8 @@ test('native touch swipes cross both circular Home Track boundaries', async ({
     const y = bounds.y + bounds.height / 2;
     const startX =
       bounds.x + bounds.width * (direction === 'right' ? 0.7 : 0.3);
-    const endX = startX + (direction === 'right' ? -140 : 140);
+    // Move past one card and its gap even after Chromium's touch slop.
+    const endX = startX + (direction === 'right' ? -200 : 200);
     const touchPoint = (x: number) => ({
       x,
       y,
@@ -102,17 +106,20 @@ test('native touch swipes cross both circular Home Track boundaries', async ({
     });
     await cdp.send('Input.dispatchTouchEvent', {
       type: 'touchStart',
+      timestamp: gestureTime,
       touchPoints: [touchPoint(startX)],
     });
     await cdp.send('Input.dispatchTouchEvent', {
       type: 'touchMove',
+      timestamp: gestureTime + 0.15,
       touchPoints: [touchPoint(endX)],
     });
     await cdp.send('Input.dispatchTouchEvent', {
       type: 'touchEnd',
+      timestamp: gestureTime + 0.3,
       touchPoints: [],
     });
-    await page.waitForTimeout(80);
+    gestureTime += 0.4;
     await expect.poll(() => visibleTrackIds(track)).not.toEqual(previous);
     const visible = await visibleTrackIds(track);
     expect(new Set(visible).size).toBe(visible.length);

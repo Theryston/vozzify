@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { NextIntlClientProvider } from 'next-intl';
 import { getLocale, getMessages, getTranslations } from 'next-intl/server';
 import { Suspense } from 'react';
+import { NavigationFallback } from '@/components/navigation-fallback';
 import { BillingGate } from '@/features/plans/components/billing-gate';
 import { BillingSkeleton } from '@/features/plans/components/billing-skeleton';
 import { SubscriptionSummary } from '@/features/plans/components/subscription-summary';
@@ -44,7 +45,13 @@ export default async function Page(props: {
         </h1>
         <p className="text-muted-foreground">{t('subscription.intro')}</p>
       </div>
-      <Suspense fallback={<BillingSkeleton label={t('loading')} />}>
+      <Suspense
+        fallback={
+          <NavigationFallback>
+            <BillingSkeleton label={t('loading')} />
+          </NavigationFallback>
+        }
+      >
         <SubscriptionPage {...props} />
       </Suspense>
     </div>

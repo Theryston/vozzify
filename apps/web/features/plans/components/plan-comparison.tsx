@@ -2,6 +2,7 @@ import type { Locale, PlanCatalog } from '@vozzify/contracts';
 import { NextIntlClientProvider } from 'next-intl';
 import { getMessages, getTranslations } from 'next-intl/server';
 
+import { RetryLink } from '@/components/retry-link';
 import { FreePlan } from './free-plan';
 import { PlanCard } from './plan-card';
 
@@ -18,12 +19,12 @@ export async function PlanComparison({
     return (
       <div role="alert" className="rounded-2xl bg-muted p-8 text-center">
         <p>{t('error')}</p>
-        <a
+        <RetryLink
           href={`/${locale}/plans`}
           className="mt-4 inline-flex min-h-10 items-center underline underline-offset-4"
         >
           {t('retry')}
-        </a>
+        </RetryLink>
       </div>
     );
   }

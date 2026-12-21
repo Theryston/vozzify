@@ -1,3 +1,4 @@
+import NextLink from 'next/link';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 
@@ -25,12 +26,13 @@ export function SiteHeader({
 
   return (
     <>
-      <a
+      <NextLink
         href="#main"
+        prefetch={false}
         className="fixed top-3 left-3 z-50 -translate-y-20 rounded-full bg-primary px-4 py-2 font-semibold text-primary-foreground text-sm outline-none focus-visible:translate-y-0 focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         {t('skipToContent')}
-      </a>
+      </NextLink>
       <SiteHeaderFrame>
         <Container>
           <div className="glass relative flex items-center gap-2 rounded-full p-1.5 pl-3 md:gap-3 md:pl-4">

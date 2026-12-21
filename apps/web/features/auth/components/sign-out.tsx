@@ -27,8 +27,17 @@ export function useSignOut() {
     );
     setPending(false);
     if (error) return;
+    // A later sign-in in the same tab must not reuse this user's queries
+    // or a prefetched personalized route.
+    const session = { queryKey: authKeys.session() };
+    await queryClient.cancelQueries(session);
+    const cachedSession = queryClient.getQueryCache().find(session);
+    queryClient.removeQueries({
+      predicate: (query) => query !== cachedSession,
+    });
     queryClient.setQueryData(authKeys.session(), null);
     router.replace(destination);
+    router.refresh();
   };
 
   return { signOut, pending };
