@@ -66,9 +66,10 @@ for (const locale of ['en', 'pt-BR'] as const) {
       .poll(async () => (await page.request.get(`/${locale}`)).text())
       .toContain(`${prefix}-hero`);
     await page.goto(`/${locale}`);
-    await page.evaluate(() =>
-      window.scrollTo(0, document.documentElement.scrollHeight),
-    );
+    // The streamed feed can still be hidden behind a shorter skeleton at load.
+    await page
+      .locator(`[data-home-row-id="${prefix}-existing-4"]`)
+      .scrollIntoViewIfNeeded();
     const row = page.locator(`[data-home-row-id="${genreId}"]`);
     await expect(
       row.getByRole('heading', {
