@@ -14,24 +14,25 @@ function PendingIndicator() {
 }
 
 /**
- * Let Next prepare the shell in view. Only fetch the whole destination
- * when someone points at it, touches it or tabs to it. In particular a
- * carousel should never fetch practice data for every song it contains.
+ * Let Next prepare the shell in view unless even that would trigger a
+ * resource lookup per card. Prefetch the full destination on intent.
  */
 export function IntentLink({
   prefetch,
+  prefetchOnIntentOnly = false,
   onPointerEnter,
   onPointerLeave,
   onBlur,
   onFocus,
   children,
   ...props
-}: ComponentProps<typeof LocalizedLink>) {
+}: ComponentProps<typeof LocalizedLink> & { prefetchOnIntentOnly?: boolean }) {
   const [intent, setIntent] = useState(false);
+  const inView = prefetchOnIntentOnly ? false : null;
   return (
     <LocalizedLink
       {...props}
-      prefetch={prefetch ?? (intent ? true : null)}
+      prefetch={prefetch ?? (intent ? true : inView)}
       onPointerEnter={(event) => {
         onPointerEnter?.(event);
         setIntent(true);

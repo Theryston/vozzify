@@ -19,6 +19,7 @@ export function TrackLink({
       {...props}
       ref={link}
       href={`/tracks/${trackId}`}
+      prefetchOnIntentOnly
       onNavigate={() => {
         if (link.current) prepareHomeNavigation(link.current);
       }}

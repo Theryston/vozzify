@@ -201,6 +201,8 @@ leaf possible and pass server-fetched data down as props.
   pointer or keyboard intent. Use `next/link` directly for external URLs and
   same-page fragments. Never render a raw JSX anchor. Home Track destinations
   use `TrackLink` so click attribution stays separate from the route cache key.
+  It sets `prefetchOnIntentOnly` because even a shell request runs the Track
+  lookup in the proxy. Scrolling a row must not issue a lookup per card.
 - Keep the initial server render. Wrap primary route skeletons in
   `NavigationFallback` so the previous page stays visible for up to 250 ms
   during client transitions. Keep nested loading states independent.
