@@ -1,0 +1,18 @@
+[Unit]
+Description=Vozzify production release check
+After=network-online.target docker.service vozzify-ingress.service
+ConditionPathExists=/etc/vozzify/activated
+ConditionPathExists=/etc/vozzify/public
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/vozzify
+UMask=0077
+Environment=AWS_EC2_METADATA_DISABLED=true
+Environment=AWS_SHARED_CREDENTIALS_FILE=/etc/vozzify/delivery-credentials
+EnvironmentFile=/etc/vozzify/delivery.env
+ExecStart=/usr/bin/python3 -B /opt/vozzify/delivery/receive.py ${DELIVERY_BUCKET}
+TimeoutStartSec=17min
+TimeoutStopSec=200
+NoNewPrivileges=yes
+PrivateTmp=yes

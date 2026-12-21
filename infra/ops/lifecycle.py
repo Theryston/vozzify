@@ -8,6 +8,7 @@ import sys
 
 import bootstrap
 import control
+import install_delivery
 import log_hosts
 import release
 import shutdown
@@ -192,6 +193,8 @@ def main():
             deploy(config, args)
             if config["mode"] == "public":
                 log_hosts.reconcile("all")
+                if config.get("webHosting") == "lightsail":
+                    install_delivery.reconcile()
         else:
             shutdown.down(config)
 

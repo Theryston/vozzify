@@ -39,7 +39,14 @@ export default $config({
       topic: alerts,
       parameter,
     });
-    const retained = { bucket: bucket.id, topic: alerts.arn };
+    const { createDelivery } = await import('./delivery');
+    const live = action === 'normal' && settings.mode === 'public';
+    const delivery = createDelivery({
+      accountId,
+      active: live && settings.webHosting === 'lightsail',
+      parameter,
+    });
+    const retained = { bucket: bucket.id, topic: alerts.arn, ...delivery };
     if (action === 'offline') return retained;
     const retiring = action === 'retire';
     const hosts = createHosts(
