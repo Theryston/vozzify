@@ -1,0 +1,25 @@
+[Unit]
+Description=Upload a validated vozzify PostgreSQL dump to S3
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/vozzify/backup
+EnvironmentFile=/etc/vozzify/backup.env
+Environment=AWS_EC2_METADATA_DISABLED=true
+Environment=AWS_MAX_ATTEMPTS=4
+ExecStart=/usr/bin/python3 -B /opt/vozzify/backup/backup.py publish
+StateDirectory=vozzify-backup
+StateDirectoryMode=0700
+UMask=0077
+LimitFSIZE=5000000000
+TimeoutStartSec=45min
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true

@@ -1,0 +1,8 @@
+{
+  "account": "123456789012",
+  "sshIp": "192.0.2.42",
+  "alerts": "ops@example.org",
+  "restoreClientIp": "100.64.0.3",
+  "mode": "restore",
+  "previewDiff": false
+}

@@ -1,0 +1,42 @@
+name: AWS infrastructure
+on:
+  pull_request:
+    paths:
+      - infra/**
+      - .github/workflows/aws-infrastructure.yml
+  push:
+    branches: [main]
+    paths:
+      - infra/**
+      - .github/workflows/aws-infrastructure.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: nubjs/setup-nub@v0
+        with:
+          nub-version: 0.9.5
+      - run: nub install --frozen-lockfile
+      - run: ./infra/sst install
+      - run: node infra/typecheck.mjs
+      - run: nub exec biome check infra
+      - name: Check SST and packaging
+        run: |
+          node infra/plan.test.mjs
+          node infra/web/web.test.mjs
+          node infra/monitor/monitor.test.mjs
+      - name: Check deployment and recovery
+        run: |
+          python3 -B -m unittest discover -s infra/ops
+          python3 -B infra/hosts/test_hosts.py
+          python3 -B -m unittest discover -s infra/monitor
+          python3 -B -m unittest discover -s infra/backup/tests
+          docker pull postgres:17-alpine
+          bash infra/backup/tests/roundtrip.sh

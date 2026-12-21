@@ -1,0 +1,10 @@
+[Unit]
+Description=Back up vozzify PostgreSQL every hour on UTC boundaries
+
+[Timer]
+OnCalendar=*-*-* *:00:00 UTC
+AccuracySec=15s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

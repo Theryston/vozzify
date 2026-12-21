@@ -52,3 +52,11 @@ yarn-error.log*
 /apps/mobile/uniwind-types.d.ts
 /apps/mobile/android/
 /apps/mobile/ios/
+
+# Local SST state, generated types and cloud build artifacts
+.sst/
+sst-env.d.ts
+.open-next/
+infra/.local/
+
+__pycache__/

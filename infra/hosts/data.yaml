@@ -1,0 +1,65 @@
+name: vozzify-data
+
+x-service: &service
+  restart: unless-stopped
+  logging:
+    driver: local
+    options: { max-size: 10m, max-file: '3' }
+
+services:
+  postgres:
+    <<: *service
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_DB: ${POSTGRES_DB:?}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres-password
+    secrets: [postgres-password]
+    ports:
+      - '${PRIVATE_IP:?}:5432:5432'
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    shm_size: 128mb
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 4s
+      retries: 24
+
+  redis:
+    <<: *service
+    image: redis:8-alpine
+    command: [redis-server, /run/secrets/redis.conf]
+    secrets: [redis.conf]
+    ports:
+      - '${PRIVATE_IP:?}:6379:6379'
+    volumes:
+      - queue-data:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'REDISCLI_AUTH=$$(sed -n "s/^requirepass //p" /run/secrets/redis.conf) redis-cli ping | grep -qx PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  sonic:
+    <<: *service
+    image: valeriansaliou/sonic:v1.10.1
+    command: [sonic, -c, /run/secrets/sonic.toml]
+    secrets: [sonic.toml]
+    ports:
+      - '${PRIVATE_IP:?}:1491:1491'
+    volumes:
+      - sonic-data:/var/lib/sonic/store
+
+secrets:
+  postgres-password:
+    file: /etc/vozzify/postgres-password
+  redis.conf:
+    file: /etc/vozzify/redis.conf
+  sonic.toml:
+    file: /etc/vozzify/sonic.toml
+
+volumes:
+  pg-data:
+  queue-data:
+  sonic-data:

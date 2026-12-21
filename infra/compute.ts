@@ -1,0 +1,49 @@
+function machine(role: 'data' | 'api', sshIp: string, publish: boolean) {
+  const id = role === 'data' ? 'Data' : 'Api';
+  const server = new aws.lightsail.Instance(
+    id,
+    {
+      name: role === 'api' ? 'vozzify-api-host' : 'vozzify-data',
+      availabilityZone: 'sa-east-1a',
+      blueprintId: 'ubuntu_24_04',
+      bundleId: 'micro_3_1',
+      ipAddressType: 'ipv4',
+      addOn: {
+        type: 'AutoSnapshot',
+        status: 'Enabled',
+        snapshotTime: role === 'data' ? '06:00' : '07:00',
+      },
+      tags: { Project: 'vozzify', Role: role },
+    },
+    { protect: true },
+  );
+  const http = role === 'api' && publish ? [80, 443] : [];
+  new aws.lightsail.InstancePublicPorts(`${id}Firewall`, {
+    instanceName: server.name,
+    portInfos: [22, ...http].map((port) => ({
+      fromPort: port,
+      toPort: port,
+      protocol: 'tcp',
+      cidrs: [port === 22 ? `${sshIp}/32` : '0.0.0.0/0'],
+      ipv6Cidrs: [],
+    })),
+  });
+  return server;
+}
+
+export function createHosts(sshIp: string, publish: boolean) {
+  const api = machine('api', sshIp, publish);
+  const data = machine('data', sshIp, false);
+  const address = new aws.lightsail.StaticIp('ApiAddress', {
+    name: 'vozzify-api',
+  });
+  new aws.lightsail.StaticIpAttachment('ApiAttachment', {
+    instanceName: api.name,
+    staticIpName: address.name,
+  });
+  return {
+    apiIp: api.privateIpAddress,
+    dataIp: data.privateIpAddress,
+    apiPublicIp: address.ipAddress,
+  };
+}

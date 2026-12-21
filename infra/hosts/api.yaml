@@ -1,0 +1,80 @@
+name: vozzify-api
+
+x-service: &service
+  restart: unless-stopped
+  logging:
+    driver: local
+    options: { max-size: 10m, max-file: '3' }
+
+services:
+  web-redis:
+    <<: *service
+    image: redis:8-alpine
+    command: [redis-server, /run/secrets/redis.conf]
+    secrets: [redis.conf]
+    ports:
+      - '${PRIVATE_IP:?}:6380:6379'
+    volumes:
+      - cache-data:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'REDISCLI_AUTH=$$(sed -n "s/^requirepass //p" /run/secrets/redis.conf) redis-cli ping | grep -qx PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  api:
+    <<: *service
+    profiles: [runtime]
+    image: ${API_IMAGE:-ghcr.io/theryston/vozzify/api:latest}
+    init: true
+    stop_grace_period: 90s
+    env_file:
+      - path: ./integrations.env
+        required: false
+        format: raw
+    environment:
+      NODE_ENV: production
+      PORT: '3333'
+      DATABASE_URL: postgres://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@${DATA_IP:?}:5432/${POSTGRES_DB:?}
+      REDIS_URL: redis://:${REDIS_PASSWORD:?}@${DATA_IP:?}:6379
+      SONIC_HOST: ${DATA_IP:?}
+      SONIC_PORT: '1491'
+      SONIC_AUTH_PASSWORD: ${SONIC_PASSWORD:?}
+      WEB_ORIGINS: https://vozzify.com
+      WEB_URL: https://vozzify.com
+      BETTER_AUTH_URL: https://api.vozzify.com
+      AUTH_COOKIE_DOMAIN: vozzify.com
+      REVALIDATE_SECRET: ${REVALIDATE_SECRET:?}
+    ports:
+      - '${PRIVATE_IP:?}:3333:3333'
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3333/v1/health/ready', {signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+
+  caddy:
+    <<: *service
+    profiles: [public]
+    image: caddy:2.11-alpine
+    ports:
+      - '0.0.0.0:80:80'
+      - '0.0.0.0:443:443'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+secrets:
+  redis.conf:
+    file: /etc/vozzify/redis.conf
+
+volumes:
+  cache-data:
+  caddy-data:
+  caddy-config:

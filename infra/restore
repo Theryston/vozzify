@@ -1,0 +1,32 @@
+#!/usr/bin/env python3
+"""Restore a trusted pg_dump -Fc archive over pinned SSH into the empty AWS database."""
+import argparse
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "ops"))
+from cloud import connection, remote, settings
+
+
+def main():
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("dump", type=Path, help="PostgreSQL 17 custom-format backup")
+    args = parser.parse_args()
+    with args.dump.open("rb") as stream:
+        if stream.read(5) != b"PGDMP":
+            parser.error("Expected a pg_dump -Fc archive")
+        stream.seek(0)
+        if settings()["mode"] != "restore":
+            sys.exit("Restore refused outside the restore phase")
+        with connection("data") as ssh:
+            remote(ssh, "cd /opt/vozzify && bash restore.sh", stdin=stream)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except subprocess.CalledProcessError as error:
+        sys.exit(f"Operation failed with status {error.returncode}. Check status before retrying.")
