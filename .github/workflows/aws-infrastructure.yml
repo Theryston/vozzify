@@ -37,6 +37,7 @@ jobs:
           node infra/web/edge.test.mjs
           node infra/web/hosting.test.ts
           node infra/monitor/monitor.test.mjs
+          node infra/logging.test.mjs
       - name: Check deployment and recovery
         run: |
           nub run aws:up --dry-run
@@ -45,6 +46,7 @@ jobs:
           python3 -B -m unittest discover -s infra/ops
           python3 -B infra/hosts/test_hosts.py
           python3 -B -m unittest discover -s infra/monitor
+          python3 -B -m unittest discover -s infra/logging
           python3 -B -m unittest discover -s infra/backup/tests
           docker pull postgres:17-alpine
           bash infra/backup/tests/roundtrip.sh

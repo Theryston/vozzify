@@ -1,0 +1,30 @@
+name: vozzify-logs
+services:
+  fluent-bit:
+    # Official Fluent Bit 5.2.2, independent of the application Compose projects.
+    image: cr.fluentbit.io/fluent/fluent-bit@sha256:eea52a2acac36efb36a1c19b14adce3b739ac2fe75aaa1a2cb6947a314db4caa
+    command: ["-c", "/config/fluent-bit.conf"]
+    user: "65532:65532"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    restart: unless-stopped
+    stop_grace_period: 20s
+    mem_limit: 48m
+    memswap_limit: 48m
+    cpus: 0.15
+    pids_limit: 32
+    oom_score_adj: 800
+    logging:
+      driver: local
+      options: { max-size: 1m, max-file: '2' }
+    environment:
+      AWS_SHARED_CREDENTIALS_FILE: /credentials
+      AWS_EC2_METADATA_DISABLED: 'true'
+      AWS_REGION: sa-east-1
+    volumes:
+      - ./fluent-bit.conf:/config/fluent-bit.conf:ro
+      - ./parser.conf:/config/parser.conf:ro
+      - /etc/vozzify/logs.credentials:/credentials:ro
+      - /var/lib/vozzify-log-source/feed:/feed:ro
+      - /var/lib/vozzify-log-source/offsets:/state

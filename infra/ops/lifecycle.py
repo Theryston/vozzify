@@ -8,6 +8,7 @@ import sys
 
 import bootstrap
 import control
+import log_hosts
 import release
 import shutdown
 import web_host
@@ -185,8 +186,12 @@ def main():
             control.sst("install")
         if args.action == "up":
             up(config)
+            if config["mode"] == "restore":
+                log_hosts.reconcile("all")
         elif args.action == "deploy":
             deploy(config, args)
+            if config["mode"] == "public":
+                log_hosts.reconcile("all")
         else:
             shutdown.down(config)
 

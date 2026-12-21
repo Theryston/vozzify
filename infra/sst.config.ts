@@ -26,12 +26,19 @@ export default $config({
     if (accountId !== settings.account) throw new Error('Wrong AWS account');
     const action = operation(env.VOZZIFY_SST_ACTION, $cli.command, accountId);
     const { createHosts } = await import('./compute');
-    const { createPasswords } = await import('./credentials');
+    const { createPasswords, parameter } = await import('./credentials');
     const { createBackups } = await import('./backups');
     const { createAlerts } = await import('./alerts');
     const secrets = createPasswords();
     const bucket = createBackups(action === 'offline');
     const alerts = createAlerts(settings.alerts);
+    const { createLogging } = await import('./logging');
+    createLogging({
+      active: action !== 'offline' && action !== 'retire',
+      alarms: settings.mode === 'public' && env.VOZZIFY_PREPARE_LOGS !== '1',
+      topic: alerts,
+      parameter,
+    });
     const retained = { bucket: bucket.id, topic: alerts.arn };
     if (action === 'offline') return retained;
     const retiring = action === 'retire';

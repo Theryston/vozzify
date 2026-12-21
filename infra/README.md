@@ -9,7 +9,7 @@ These commands never edit external DNS or Coolify.
 
 | Command | Effect |
 | --- | --- |
-| `nub run aws:up` | Provision in restore mode, wait for SSH, prepare the hosts and check both private networking and backups. Reuse healthy servers. |
+| `nub run aws:up` | Provision in restore mode, wait for SSH, prepare both hosts including log forwarding and check networking and backups. Reuse healthy servers. |
 | `nub run aws:deploy` | Release the API and web images published on GHCR by immutable digest. In restore mode only stage the API. |
 | `nub run aws:backup` | Create and verify an encrypted PostgreSQL backup in S3. Print the URI. |
 | `nub run aws:restore <file-or-S3-URI> --check-only` | Rehearse a restore in a disposable local PostgreSQL 17 container. |
@@ -20,6 +20,27 @@ For `aws:up`, `aws:deploy` or `aws:down`, append `--dry-run` to print an offline
 or changing anything. For a live infrastructure comparison, use `./infra/sst diff`.
 Use one operator checkout at a time. Local locking covers these commands and
 `./infra/restore`. The GitHub workflow validates the scripts without deploying.
+
+## Production logs
+
+Open [CloudWatch Logs in São Paulo](https://sa-east-1.console.aws.amazon.com/cloudwatch/home?region=sa-east-1#logsV2:log-groups)
+and filter by `/vozzify/prod/`. In Log Analytics, select the saved query
+`Vozzify/Production/All` or `Vozzify/Production/Errors`. These include the
+independent Lambda group `/aws/lambda/vozzify-backup-monitor`. The dashboard
+`vozzify-production-logs` charts incoming bytes and events without polling
+Logs Insights. For example, follow new API events in a terminal with
+`aws logs tail /vozzify/prod/api --follow --region sa-east-1`.
+
+| Group suffix | Source | Retention |
+| --- | --- | --- |
+| api, web | NestJS including workers, server-side Next.js | 30 days |
+| postgres, redis-api, redis-web, sonic | Database, queues, cache, search | 14 days |
+| backup | Hourly PostgreSQL backup service | 30 days |
+| caddy, system-api, system-data | Proxy diagnostics, Docker, ingress and Tailscale units, collector health | 7 days |
+
+The operator can [install or troubleshoot the collectors](logging/README.md)
+independently of the running application. Raw messages stay on the hosts.
+Log groups survive `aws:down` with finite retention and deactivated writers.
 
 ## On-demand backups and recovery
 
