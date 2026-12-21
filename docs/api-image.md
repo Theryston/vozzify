@@ -16,16 +16,12 @@ It does not repeat the checks or smoke tests already run on the pull request.
 Publication uses the workflow's `GITHUB_TOKEN` with `packages: write`.
 BuildKit caches layers separately from the other applications.
 
-Only after publication succeeds does the workflow call Coolify, using these
-GitHub Actions repository secrets:
-
-- `API_COOLIFY_DEPLOY_URL`: the API stack's authenticated deploy webhook URL.
-- `COOLIFY_DEPLOY_TOKEN`: a Coolify API token with deployment permission.
-
-The shared `.github/scripts/deploy-coolify.sh` sends the authenticated POST,
-fails on HTTP/network errors, and keeps credentials and responses out of logs.
-Pull requests never publish or call Coolify. Production runs are serialized
-through the deploy request to keep publication and the `latest` tag ordered.
+Production publications are serialized to keep the `latest` tag ordered.
+The workflow does not deploy to Coolify. Once publication succeeds,
+run `nub run aws:deploy` from the production checkout to resolve and
+release the API and web images. For a specific version, pass the API's
+`--digest sha256:...` and the site's `--web-digest sha256:...`.
+See the [AWS runbook](../infra/README.md).
 
 ## Runtime
 
@@ -47,6 +43,6 @@ The image exposes port `3333` and checks `/v1/health` for liveness. Route
 production traffic only once `/v1/health/ready` reports PostgreSQL and Redis
 ready. See `apps/api/.env.example` for runtime configuration.
 
-Creating the API stack in Coolify and configuring its runtime credentials
-are separate deployment steps. For private GHCR packages, the deployment
+Provisioning and configuring integration credentials are separate
+deployment steps. For private GHCR packages, the deployment
 server must have registry credentials that can read the package.

@@ -1,3 +1,12 @@
 api.vozzify.com {
-  reverse_proxy api:3333
+	# The Lightsail firewall accepts only Cloudflare. Replace the incoming
+	# forwarding chain so rate limits use the visitor, not a shared proxy.
+	reverse_proxy api:3333 {
+		header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+	}
+	tls {
+		issuer acme {
+			disable_tlsalpn_challenge
+		}
+	}
 }

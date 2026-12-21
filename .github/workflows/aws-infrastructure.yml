@@ -34,6 +34,8 @@ jobs:
           node infra/plan.test.mjs
           node infra/lifecycle.test.mjs
           node infra/web/web.test.mjs
+          node infra/web/edge.test.mjs
+          node infra/web/hosting.test.ts
           node infra/monitor/monitor.test.mjs
       - name: Check deployment and recovery
         run: |
@@ -46,3 +48,4 @@ jobs:
           python3 -B -m unittest discover -s infra/backup/tests
           docker pull postgres:17-alpine
           bash infra/backup/tests/roundtrip.sh
+          bash infra/ops/manual-roundtrip.sh

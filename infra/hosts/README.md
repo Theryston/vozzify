@@ -20,10 +20,10 @@ Supply `/opt/vozzify/.env` as root with mode 0600. Use one literal
   between hosts. Use independent random 32-byte values encoded as hex.
   Changing these values after initialization requires an explicit rotation
   of the running services and database account.
-- The API host also needs `VPC_CIDR` for the web Lambda network,
+- The API host also needs `VPC_CIDR` for the optional Lambda path,
   `WEB_REDIS_PASSWORD` and `REVALIDATE_SECRET`. Use the same credentials
-  on the web. Its server-side `API_URL` is `http://<API_IP>:3333` and
-  `CACHE_REDIS_URL` is `redis://:<WEB_REDIS_PASSWORD>@<API_IP>:6380`.
+  on the web. The Lightsail web profile uses the Docker hostnames `api`
+  and `web-redis`. Pin `WEB_IMAGE` with an immutable GHCR digest.
 - For a restore over Tailscale, set `RESTORE_CLIENT_IP` on the data host
   to the operator device's Tailscale IPv4 address.
 
@@ -57,8 +57,10 @@ reach 6380 and the future API on 3333. Web access requires a private route.
    Sonic index once, starts the API and its embedded workers, and checks
    readiness privately. A worker can send email, process media or contact
    other production services even before public HTTPS goes live.
-5. At cutover, point `api.vozzify.com` at the API static IP, permit public
-   TCP 80 and 443 in Lightsail, and run `sudo bash /opt/vozzify/public.sh`
+5. Use the operator deploy command to start the web profile and add its
+   Caddy configuration. Keep both domains proxied to the API static IP,
+   permit TCP 80 and 443 only from Cloudflare in Lightsail, and run
+   `sudo bash /opt/vozzify/public.sh`
    to start Caddy. Verify TLS and `/v1/health/ready` externally. If cutover
    fails, close the Lightsail ports again before restoring the old route.
 6. For later releases, atomically replace the image digest in `.env` and

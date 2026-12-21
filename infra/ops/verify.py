@@ -1,7 +1,7 @@
 """Check service readiness without migrating the production database."""
 import argparse
 import ipaddress
-from cloud import aws, connection, outputs, remote, settings, HOSTS
+from cloud import aws, connection, outputs, remote, settings, HOSTS, ROOT
 
 
 def firewall(role, config):
@@ -12,10 +12,12 @@ def firewall(role, config):
     if sorted(p["fromPort"] for p in exposed) != allowed:
         raise SystemExit(f"Unexpected Lightsail public firewall on {role}")
     for port in exposed:
-        source = config["sshIp"] + "/32" if port["fromPort"] == 22 else "0.0.0.0/0"
+        sources = ([config["sshIp"] + "/32"] if port["fromPort"] == 22 else
+                   (ROOT / "cloudflare-ips-v4.txt").read_text().split())
         if (port["fromPort"] != port["toPort"] or port["protocol"] != "tcp"
                 or port.get("ipv6Cidrs") or port.get("cidrListAliases")
-                or port.get("cidrs") != [source]):
+                or not sources or "0.0.0.0/0" in sources
+                or sorted(port.get("cidrs") or []) != sorted(sources)):
             raise SystemExit(f"Unexpected source range on {role}")
     print(f"{role} public TCP ports {allowed}, SSH restricted to operator", flush=True)
 
@@ -30,7 +32,7 @@ tailscale ip -4
 compose ps --format '{{.Service}} {{.State}} {{.Health}}'
 check_container() {
   local status
-  status=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$(compose ps -q "$1")")
+  status=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$(compose --profile '*' ps -q "$1")")
   [[ $status == "$2" ]] || { echo "Unexpected service status: $1" >&2; exit 1; }
 }
 if [[ $role == data ]]; then
@@ -49,6 +51,15 @@ if [[ $role == data ]]; then
   systemctl list-timers vozzify-backup.timer --no-pager
 fi
 """
+
+
+def readiness(role, config):
+    if role != "api" or config["mode"] != "public":
+        return CHECK
+    checks = ["check_container api healthy", "check_container caddy running", "check_ready"]
+    if config.get("webHosting") == "lightsail":
+        checks.append("check_container web healthy")
+    return CHECK + "\n".join(checks) + "\n"
 
 
 def main():
@@ -71,7 +82,7 @@ def main():
                 for port in [5432, 6379, 1491]:
                     remote(ssh, f"timeout 5 bash -c 'exec 3<>/dev/tcp/{data}/{port}'")
                 print("API can reach Postgres, Redis and Sonic privately", flush=True)
-            remote(ssh, CHECK)
+            remote(ssh, readiness(role, config))
     items = aws("s3api", "list-objects-v2", "--bucket", stack["bucket"], "--prefix", "hourly/")
     if not items.get("Contents"):
         raise SystemExit("No hourly backup found")

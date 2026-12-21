@@ -58,6 +58,33 @@ services:
       retries: 6
       start_period: 30s
 
+  web:
+    <<: *service
+    profiles: [web]
+    image: ${WEB_IMAGE:-ghcr.io/theryston/vozzify/web:latest}
+    init: true
+    mem_limit: 384m
+    memswap_limit: 640m
+    environment:
+      NODE_ENV: production
+      NODE_OPTIONS: --max-old-space-size=224
+      API_URL: http://api:3333
+      CACHE_REDIS_URL: redis://:${WEB_REDIS_PASSWORD:?}@web-redis:6379
+      REVALIDATE_SECRET: ${REVALIDATE_SECRET:?}
+      NEXT_PUBLIC_SITE_URL: https://vozzify.com
+      NEXT_PUBLIC_API_URL: https://api.vozzify.com
+      NEXT_PUBLIC_GTM_ENABLED: 'true'
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/robots.txt',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+      interval: 20s
+      timeout: 5s
+      start_period: 15s
+      retries: 4
+
   caddy:
     <<: *service
     profiles: [public]

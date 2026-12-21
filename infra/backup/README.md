@@ -8,6 +8,10 @@ Keep `/etc/vozzify/backup.env` owned by root with mode 0600. It supplies
 `AWS_SECRET_ACCESS_KEY`. The writer needs only `s3:PutObject` with AES256
 encryption for `hourly/*.dump` and `daily/*.dump`.
 
+For routine production operations use [the operator commands](../README.md#on-demand-backups-and-recovery).
+`nub run aws:backup` saves a verified manual copy. `nub run aws:restore`
+keeps the timer active and coordinates the swap with the publisher lock.
+
 ## Initial verification and restore
 
 1. Provisioning calls `cd /opt/vozzify/backup && bash install.sh`. First
@@ -56,7 +60,7 @@ alarm checks for missing Lambda invocations. Confirm the SNS subscription
 to receive alarm and recovery notices. Alarm evaluation adds delivery latency.
 Check the timer, disk space, PostgreSQL health and credentials after a failure,
 then run `systemctl start vozzify-backup.service` to retry.
-Before another restore, run `systemctl disable --now vozzify-backup.timer`
+Only for an out-of-band recovery without the operator commands, run `systemctl disable --now vozzify-backup.timer`
 and wait for any active backup to finish.
 
 ## Local tests

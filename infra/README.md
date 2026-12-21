@@ -1,40 +1,79 @@
 # Vozzify on AWS
 
 Run the commands below at the repository root. The SST stack uses the
-`production` stage in São Paulo. CloudFront is global. The default mode is
-`restore`. This workflow never edits external DNS or Coolify.
+`production` stage in São Paulo. Live traffic uses `public` with
+`webHosting: "lightsail"`. A fresh installation starts in `restore`.
+These commands never edit external DNS or Coolify.
 
 ## Everyday commands
 
 | Command | Effect |
 | --- | --- |
 | `nub run aws:up` | Provision in restore mode, wait for SSH, prepare the hosts and check both private networking and backups. Reuse healthy servers. |
-| `nub run aws:deploy` | Pin the currently published API from GHCR and build the web from this checkout. Stage only in restore mode. Release both in preview/public. |
+| `nub run aws:deploy` | Release the API and web images published on GHCR by immutable digest. In restore mode only stage the API. |
+| `nub run aws:backup` | Create and verify an encrypted PostgreSQL backup in S3. Print the URI. |
+| `nub run aws:restore <file-or-S3-URI> --check-only` | Rehearse a restore in a disposable local PostgreSQL 17 container. |
+| `nub run aws:restore <file-or-S3-URI>` | Replace production PostgreSQL after staging, confirmation and a rollback backup. Leave writers paused. |
 | `nub run aws:down` | After interactive confirmation, archive both data stores and delete the application infrastructure, including both disks and the static IP. |
 
-Append `--dry-run` to print an offline description without reading credentials
+For `aws:up`, `aws:deploy` or `aws:down`, append `--dry-run` to print an offline description without reading credentials
 or changing anything. For a live infrastructure comparison, use `./infra/sst diff`.
 Use one operator checkout at a time. Local locking covers these commands and
 `./infra/restore`. The GitHub workflow validates the scripts without deploying.
 
-## Layout
+## On-demand backups and recovery
 
-| Host or service | Restore phase | Later |
+```sh
+nub run aws:backup
+# Optional local copy of a new backup. Choose an unused filename.
+nub run aws:backup --output "$HOME/Downloads/vozzify.dump"
+# Replace the variable with the S3 URI from aws:backup or a trusted local archive.
+DUMP="$HOME/Downloads/vozzify.dump"
+nub run aws:restore "$DUMP" --check-only
+nub run aws:restore "$DUMP"
+```
+
+Use a trusted PostgreSQL 17 custom-format dump. The isolated check needs a
+local `postgres:17-alpine` Docker image. It does not change AWS. Manual copies
+under `manual/` have no automatic expiration. Hourly backups continue every
+hour with two-day retention, plus 30 days for the daily copy.
+
+Before replacing a live database, close external connections including
+DataGrip and stop external writers. Type `RESTORE vozzify/production` only
+after checking the source and destination. The command loads a separate
+database, checks the users and tracks tables, stops Caddy, web and API,
+closes temporary SQL access and archives PostgreSQL and the queue Redis
+to `retained/`. It swaps database names in one transaction, preserves the
+old database with connections disabled, and triggers another hourly backup.
+Retained objects and previous databases consume storage until removed.
+
+The queue is **not** rolled back with Postgres. Reconcile pending BullMQ
+jobs with the restored state and invalidate stale external caches. Then use
+`nub run aws:deploy` and confirm `RESUME vozzify/production`. This applies
+migrations, rebuilds Sonic, clears only the web Redis and restarts services.
+Check API readiness and search. If an operation is interrupted, inspect
+the active database and backup status before repeating any restore.
+Use `./infra/restore` below only on the first boot of an empty stack.
+
+## Production layout
+
+| Host or service | Restore phase | Production |
 | --- | --- | --- |
-| API Lightsail, 1 GB RAM, 2 vCPUs, 40 GB disk | Web Redis with a 96 MiB limit, pinned API image | API, embedded workers, FFmpeg and Caddy |
+| API Lightsail, 1 GB RAM, 2 vCPUs, 40 GB disk | Web Redis with a 96 MiB limit, pinned API image | API, embedded workers, FFmpeg, Caddy and Next.js |
 | Data Lightsail, same size | PostgreSQL 17, queue Redis 8, Sonic | Rebuild the search index from PostgreSQL |
 | S3, EventBridge, Lambda, CloudWatch, SNS | Hourly encrypted dumps and independent monitoring | Check actual dump sizes and duration |
-| SST Nextjs | Build and diff only | OpenNext on regional ARM64 Lambda, S3 and CloudFront |
 
 Both machines have 2 GiB swap, daily snapshots and private IPs. Lightsail
 allows public SSH from one operator IPv4 only. The API has an attached
 static IPv4. Private service ports are filtered before Docker DNAT.
 Tailscale is for operator access. Traffic between the machines uses Lightsail
-private networking. The web server uses default VPC peering, two dual-stack
-subnets, S3 and DynamoDB gateway endpoints and IPv6 egress. There is no
-managed NAT gateway. Confirm IPv6 support on outbound SSR dependencies.
+private networking. Next.js reaches the API and web cache on the Docker
+network. The web container has a 384 MiB memory limit, 640 MiB combined
+memory and swap and no host port. Caddy terminates origin TLS for both
+domains. Both A records use the Cloudflare proxy. Only Cloudflare can
+connect to the public web ports. No NAT gateway is provisioned.
 
-## Restore the application database
+## First restore into an empty stack
 
 Use the existing checkout with its ignored local settings, host pins and
 SST outputs. Keep an independent copy of the source and use a **trusted**
@@ -95,8 +134,8 @@ trusts the first connection to the new instance IP reported by AWS.
 Verify any changed host fingerprint independently.
 
 Run `nub run aws:up` and follow any Tailscale login links for new machines.
-This leaves the database ready for a manual restore. On a live preview or
-public stack it only verifies the installation. For an optional recovery
+This leaves the database ready for a manual restore. On a live
+production stack it only verifies the installation. For an optional recovery
 exercise before importing, `python3 -B infra/ops/roundtrip.py` uses disposable
 databases on the data VM. Confirm the SNS subscription by email for backup
 alerts. The account-wide USD 30 monthly budget alerts on actual or forecast
@@ -105,47 +144,50 @@ end before the credits expire. Check the plan deadline before serving users.
 
 The first boot resolves the latest published API image unless a full
 `ghcr.io/theryston/vozzify/api@sha256:...` is pinned as `image` in settings.
-Deploy resolves the latest digest again unless given `--digest sha256:...`.
+Deploy resolves the latest published versions unless given `--digest sha256:...`
+for the API and `--web-digest sha256:...` for Next.js.
 Successful staging saves the selection for subsequent boots. Local API
 edits require an image publication through the existing release workflow.
 
-While still in restore mode, set `previewDiff` to true temporarily to include
-the web in `./infra/sst diff`. This builds the app and exercises the packaged
-handler offline. It never enables web deployment in restore mode. Set it
-back to false afterwards. The GitHub workflow only validates infrastructure.
+## Production release
 
-## Subsequent activation and cutover
+1. Use a private mode 0600 file matching the [integration template](hosts/integrations.env.example).
+   Preserve the original Better Auth secret and external provider settings.
+   Stage them using `nub run aws:deploy --integrations "$FILE"` in restore mode.
+   Keep the file backed up outside Git. The operator file used on this
+   workstation is `infra/.local/integrations.env`.
+2. Use `webHosting: "lightsail"` and set `mode` to `public` after the
+   restore and queue handoff. Run `nub run aws:deploy`. Only confirm first
+   activation when the previous workers and writers have stopped. Subsequent
+   releases use the same command and verify all running services.
+3. In Cloudflare keep both `api.vozzify.com` and `vozzify.com` **Proxied**.
+   Both A records point to the SST `apiPublicIp`. Keep HTTPS to the origins.
+   The Lightsail firewall accepts HTTP and HTTPS only from the published
+   [Cloudflare IPv4 ranges](https://www.cloudflare.com/ips-v4). Caddy
+   validates each hostname over HTTP and renews the origin certificates.
+4. Check `https://api.vozzify.com/v1/health/ready`, search, SSR, static assets,
+   image optimization and revalidation. Uploads are subject to the zone's
+   request size limit. Check memory during real audio processing.
+5. The image workflows publish without restarting old Coolify writers.
+   Preserve R2, Music catalog and RunPod. Reconcile all writes and jobs
+   before reverting DNS or restarting any previous workers.
 
-These steps are separate from the restore. Keep the old host available for
-rollback. Review [capacity and costs](../docs/research/aws-sao-paulo-hosting.md),
-[host details](hosts/README.md) and [backup procedures](backup/README.md).
+### Optional CloudFront migration
 
-1. Transfer real integration settings over a secure channel into a mode
-   0600 file outside the repository. Follow [the template](hosts/integrations.env.example).
-   Keep the existing Better Auth secret, provider credentials and private
-   bucket. Omit unused optional keys. Do not paste values into shell arguments.
-   Use `nub run aws:deploy --integrations "$FILE"` in restore mode to stage it.
-   Keep the source file securely backed up for reprovisioning.
-2. After checking source writes, pending jobs, the final restore and its
-   backup, set `mode` to `preview`. Run
-   `nub run aws:deploy` and confirm first activation only when it is safe
-   to process real jobs. This applies migrations, indexes Sonic, starts API
-   workers, checks private readiness and deploys the web.
-3. Check the public CloudFront preview URL. It has no custom DNS. Browser calls still target
-   the production API hostname. Test with controlled traffic. Check SSR,
-   cookies, revalidation, Redis, images, IPv6, redirects, health, queue
-   latency and concurrent FFmpeg jobs. Buffered SSR responses must fit the
-   Lambda payload limit. Keep media uploads and audio delivery off Lambda.
-   Avoid concurrent writers and assess whether the API needs 2 GB.
-4. Only on a separately agreed cutover, supply a validated us-east-1 ACM
-   certificate ARN as `certificate`, set `mode` to `public`, then review
-   and run `nub run aws:deploy`. This adds the apex to CloudFront, permits
-   API ports 80 and 443 and starts Caddy. Coordinate API DNS with Caddy TLS,
-   then web DNS. Test authentication, search and playback.
-   Reconcile writes before any rollback. Never start both sets of workers.
-5. Subsequent releases use `nub run aws:deploy`. Keep external
-   integrations, R2, Music catalog and RunPod in place. Preserve old
-   resources until the cutover and backups have been verified.
+AWS requested account verification before creating a distribution.
+There is no live CloudFront distribution or web Lambda. The existing
+ACM validation CNAME remains DNS-only for renewal. Switching the web to
+CloudFront requires a separate cutover after AWS accepts the account.
+Prepare peering via `python3 -B infra/ops/peer.py`. Use `webHosting: "cloudfront"`
+with an issued us-east-1 ACM ARN as `certificate`. Review the SST diff
+before deploying. This option builds from the checkout, uses private
+Lambda networking and signs origin requests. Check the published
+[IPv6 ranges](https://www.cloudflare.com/ips-v6) too. Keep the existing
+site live until the new proxied apex CNAME has been verified, then retire
+only the old web container and apex route. Leave the API A record alone.
+
+See [capacity and costs](../docs/research/aws-sao-paulo-hosting.md),
+[host details](hosts/README.md) and [backups](backup/README.md).
 
 ## Remove and rebuild
 

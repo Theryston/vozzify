@@ -91,7 +91,8 @@ def prepare(config: dict, image: str) -> None:
             if "install" in hosts[role]:
                 raise SystemExit(f"Incomplete installation on {role}")
 
-    _run("peer")
+    if config.get("webHosting", "cloudfront") == "cloudfront":
+        _run("peer")
     if not hosts["api"].intersection({"protected", "staged"}):
         with connection("api") as ssh:
             release.stage(ssh, image)

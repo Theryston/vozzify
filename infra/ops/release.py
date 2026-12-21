@@ -92,7 +92,13 @@ def main():
                 """, input=values)
         else:
             commands = {"activate": "activate.sh", "release": "activate.sh release", "public": "public.sh"}
-            remote(ssh, "cd /opt/vozzify && bash " + commands[args.action])
+            remote(ssh, """
+              if test -e /etc/vozzify/restore-review; then
+                echo "Reconcile the restore and resume via nub run aws:deploy" >&2
+                exit 1
+              fi
+              cd /opt/vozzify
+              bash """ + commands[args.action])
 
 
 if __name__ == "__main__":

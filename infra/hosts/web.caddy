@@ -1,0 +1,11 @@
+
+vozzify.com {
+	reverse_proxy web:3000 {
+		header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+	}
+	tls {
+		issuer acme {
+			disable_tlsalpn_challenge
+		}
+	}
+}

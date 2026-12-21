@@ -32,7 +32,12 @@ function secretMatches(received: string, expected: string) {
  * cache tags stale (served stale-while-revalidate on the next visit).
  */
 export async function POST(request: Request) {
-  const authorization = request.headers.get('authorization') ?? '';
+  // CloudFront replaces Authorization when signing the Lambda request.
+  // Its viewer function preserves the original bearer for this route only.
+  const authorization =
+    request.headers.get('x-vozzify-authorization') ??
+    request.headers.get('authorization') ??
+    '';
   const [scheme, token] = authorization.split(' ');
 
   if (

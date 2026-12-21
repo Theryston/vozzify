@@ -18,7 +18,9 @@ export default $config({
   },
   async run() {
     const { env } = await import('node:process');
-    const { loadSettings, operation } = await import('./settings');
+    const { loadSettings, operation, needsCloudFront } = await import(
+      './settings'
+    );
     const settings = loadSettings();
     const { accountId } = await aws.getCallerIdentity();
     if (accountId !== settings.account) throw new Error('Wrong AWS account');
@@ -42,10 +44,7 @@ export default $config({
     if (retiring) return result;
     const { createMonitor } = await import('./monitor');
     createMonitor(bucket, alerts);
-    const previewDiff =
-      $cli.command === 'diff' &&
-      (settings.previewDiff || action === 'web-plan');
-    if (settings.mode === 'restore' && !previewDiff) return result;
+    if (!needsCloudFront(settings, $cli.command, action)) return result;
     const { createNetwork } = await import('./network');
     const { createWeb } = await import('./web');
     const web = createWeb({

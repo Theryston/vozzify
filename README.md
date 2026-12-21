@@ -41,11 +41,15 @@ To run a single app: `nub run dev --filter=web` (or `api`, `music-catalog`).
 ### AWS production
 
 See the [AWS runbook](infra/README.md) for initial setup and recovery.
-These commands operate on São Paulo. Append `--dry-run` for an offline summary.
+These commands operate on the production stack in São Paulo.
+Use `--dry-run` on up, deploy and down for an offline summary.
 
 ```sh
 nub run aws:up       # prepare both servers for restore
-nub run aws:deploy   # stage in restore mode, release in preview/public
+nub run aws:deploy   # release the published API and Next.js images
+nub run aws:backup   # write a verified PostgreSQL backup and print its S3 URI
+nub run aws:restore "$DUMP" --check-only  # test a trusted file or S3 URI locally
+nub run aws:restore "$DUMP"               # confirm a production restore and pause writers
 nub run aws:down     # confirm, archive PostgreSQL and Redis, then delete the application
 ```
 

@@ -13,7 +13,6 @@ on:
       - tsconfig.base.json
       - .github/workflows/api-image.yml
       - .github/scripts/test-api-image.sh
-      - .github/scripts/deploy-coolify*
   push:
     branches: [main]
     paths:
@@ -27,12 +26,10 @@ on:
       - tsconfig.base.json
       - .github/workflows/api-image.yml
       - .github/scripts/test-api-image.sh
-      - .github/scripts/deploy-coolify*
 
 concurrency:
   group: api-image-${{ github.ref }}
-  # Serialize main publications through the deploy request so latest cannot
-  # move while another run is still publishing or requesting deployment.
+  # Keep publications of the latest image ordered on main.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -108,17 +105,3 @@ jobs:
         env:
           IMAGE: ${{ steps.name.outputs.image }}:${{ steps.meta.outputs.version }}
         run: bash .github/scripts/test-api-image.sh
-
-  deploy:
-    needs: image
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Deploy the published API image to Coolify
-        env:
-          COOLIFY_DEPLOY_URL: ${{ secrets.API_COOLIFY_DEPLOY_URL }}
-          COOLIFY_DEPLOY_TOKEN: ${{ secrets.COOLIFY_DEPLOY_TOKEN }}
-        run: bash .github/scripts/deploy-coolify.sh

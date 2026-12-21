@@ -115,22 +115,28 @@ def retain(bucket, data):
         return record
 
 
+@contextmanager
+def paused(api):
+    """Drain public traffic first. Recover the prior runtime only on failure."""
+    running = api_compose(api, "ps --services --status running")
+    services = [name for name in ("api", "web", "caddy") if name.encode() in running]
+    try:
+        for name in reversed(services):
+            api_compose(api, "stop " + name)
+        if set(api_compose(api, "ps --services")) - {b"web-redis"}:
+            raise SystemExit("API host still has active writers")
+        yield
+    except BaseException:
+        if services:
+            api_compose(api, "start " + " ".join(services))
+        raise
+
+
 def prepare(stack):
     bucket = stack["bucket"]
     if not re.fullmatch(r"vozzify-pg-[a-z0-9-]+", bucket):
         raise SystemExit("Unexpected backup bucket")
     with locked("api") as api, locked("data") as data:
         remote(data, f"grep -Fxq BACKUP_BUCKET={bucket} /etc/vozzify/backup.env", stdin=subprocess.DEVNULL)
-        running = api_compose(api, "ps --services --status running")
-        services = [name for name in ("api", "caddy") if name.encode() in running]
-        try:
-            # Stop accepting public requests before draining embedded workers.
-            for name in reversed(services):
-                api_compose(api, "stop " + name)
-            if set(api_compose(api, "ps --services")) - {b"web-redis"}:
-                raise SystemExit("API host still has active writers")
+        with paused(api):
             return retain(bucket, data)
-        except BaseException:
-            if services:
-                api_compose(api, "start " + " ".join(services))
-            raise

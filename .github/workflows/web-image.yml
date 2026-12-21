@@ -33,7 +33,7 @@ on:
 
 concurrency:
   group: web-image-${{ github.ref }}
-  # Serialize publications through the deploy request so latest stays ordered.
+  # Keep publications of the latest image ordered on main.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -114,17 +114,3 @@ jobs:
         env:
           IMAGE: ${{ steps.name.outputs.image }}:${{ steps.meta.outputs.version }}
         run: bash .github/scripts/test-web-image.sh
-
-  deploy:
-    needs: image
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Deploy the published web image to Coolify
-        env:
-          COOLIFY_DEPLOY_URL: ${{ secrets.WEB_COOLIFY_DEPLOY_URL }}
-          COOLIFY_DEPLOY_TOKEN: ${{ secrets.COOLIFY_DEPLOY_TOKEN }}
-        run: bash .github/scripts/deploy-coolify.sh

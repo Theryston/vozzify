@@ -4,5 +4,5 @@
   "alerts": "ops@example.org",
   "restoreClientIp": "100.64.0.3",
   "mode": "restore",
-  "previewDiff": false
+  "webHosting": "lightsail"
 }

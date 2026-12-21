@@ -16,6 +16,8 @@
     "aws:up": "python3 -B infra/ops/lifecycle.py up",
     "aws:down": "python3 -B infra/ops/lifecycle.py down",
     "aws:deploy": "python3 -B infra/ops/lifecycle.py deploy",
+    "aws:backup": "python3 -B infra/ops/manual.py backup",
+    "aws:restore": "python3 -B infra/ops/manual.py restore",
     "infra:up": "docker compose up -d",
     "infra:down": "docker compose down"
   },
