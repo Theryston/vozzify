@@ -1,6 +1,7 @@
 import { NextIntlClientProvider } from 'next-intl';
 import { getMessages, getTranslations } from 'next-intl/server';
 import { Suspense } from 'react';
+import { NavigationFallback } from '@/components/navigation-fallback';
 
 import { SearchResultsSection } from './search-results-section';
 import { SearchSkeleton } from './search-skeleton';
@@ -20,7 +21,13 @@ export async function SearchPage() {
     <div className="flex flex-col gap-4 pb-6 md:pb-8">
       <NextIntlClientProvider messages={{ errors, search, tracks }}>
         <h1 className="font-extrabold text-2xl tracking-tight">{t('title')}</h1>
-        <Suspense fallback={<SearchSkeleton />}>
+        <Suspense
+          fallback={
+            <NavigationFallback>
+              <SearchSkeleton />
+            </NavigationFallback>
+          }
+        >
           <SearchResultsSection />
         </Suspense>
       </NextIntlClientProvider>

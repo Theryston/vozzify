@@ -6,6 +6,7 @@ import {
   Volume2Icon,
   VolumeXIcon,
 } from 'lucide-react';
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -108,7 +109,7 @@ export function DockSettings({
           {videoId ? (
             <DropdownMenuItem
               render={
-                <a
+                <Link
                   href={youtubeWatchUrl(videoId)}
                   target="_blank"
                   rel="noopener noreferrer"

@@ -2,7 +2,7 @@
 
 import type { TrackVocalRange } from '@vozzify/contracts';
 import { PlayIcon } from 'lucide-react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import { Spinner } from '@/components/ui/spinner';
 import { Link } from '@/lib/i18n/navigation';
@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils';
 
 import type { RequestTrackState } from './request-track-action';
 import { TrackCoverArt } from './track-cover-art';
+import { TrackLink } from './track-link';
 
 const PLAY_BADGE_CLASS =
   'absolute right-2 bottom-2 flex size-10 translate-y-1 items-center justify-center rounded-full bg-primary text-primary-foreground opacity-0 shadow-xs transition-[opacity,transform] duration-500 ease-spring group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:translate-y-0 group-focus-within:opacity-100 focus-visible:translate-y-0 focus-visible:opacity-100';
@@ -115,8 +116,6 @@ export type TrackCardProps = {
   request?: RequestTrackState;
   /** Makes a card without a Track a link to sign in first. */
   signIn?: TrackCardSignIn;
-  /** Uses a browser-native link, for home clicks that update the destination. */
-  nativeTrackLink?: boolean;
 };
 
 /**
@@ -239,31 +238,6 @@ function TrackCardTrackLinkContent({
   );
 }
 
-function TrackCardTrackLink({
-  trackId,
-  locale,
-  native,
-  children,
-}: {
-  trackId: string;
-  locale: string;
-  native: boolean;
-  children: ReactNode;
-}) {
-  if (native) {
-    return (
-      <a href={`/${locale}/tracks/${trackId}`} className={CARD_CLASS}>
-        {children}
-      </a>
-    );
-  }
-  return (
-    <Link href={`/tracks/${trackId}`} className={CARD_CLASS}>
-      {children}
-    </Link>
-  );
-}
-
 type TrackCardCopy = {
   play: string;
   signInLabel: string;
@@ -337,7 +311,6 @@ function TrackCardFallback({
  */
 export function TrackCard(props: TrackCardProps) {
   const { trackId, title, subtitle, request, signIn } = props;
-  const locale = useLocale();
   const t = useTranslations('tracks');
   const voiceFitKey = voiceFitMessageKey(props.fitsVoice);
   const fitsVoiceLabel = voiceFitKey ? t(voiceFitKey) : undefined;
@@ -357,13 +330,9 @@ export function TrackCard(props: TrackCardProps) {
 
   if (trackId)
     return (
-      <TrackCardTrackLink
-        trackId={trackId}
-        locale={locale}
-        native={props.nativeTrackLink ?? false}
-      >
+      <TrackLink trackId={trackId} className={CARD_CLASS}>
         <TrackCardTrackLinkContent cover={cover} text={text} />
-      </TrackCardTrackLink>
+      </TrackLink>
     );
   return (
     <TrackCardFallback

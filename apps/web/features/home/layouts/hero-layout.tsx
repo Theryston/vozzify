@@ -1,8 +1,9 @@
 import type { HomeHero, HomeTrack } from '@vozzify/contracts';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { Fragment } from 'react';
 import { entityRingClass } from '@/components/entity-header';
 import { TrackCoverArt } from '@/features/tracks/components/track-cover-art';
+import { TrackLink } from '@/features/tracks/components/track-link';
 import { Link } from '@/lib/i18n/navigation';
 import { cn } from '@/lib/utils';
 import { SponsoredNotice } from '../components/sponsored-notice';
@@ -56,7 +57,6 @@ export function HeroLayout({
   priority: boolean;
 }) {
   const t = useTranslations('home.hero');
-  const locale = useLocale();
   const { track } = row;
   const headingId = rowHeadingId(row.id);
   return (
@@ -87,13 +87,13 @@ export function HeroLayout({
         <p className="font-semibold text-sm">
           <HeroArtistCredit credit={track.artistCredit} />
         </p>
-        <a
-          href={`/${locale}/tracks/${track.id}`}
+        <TrackLink
+          trackId={track.id}
           className={CTA_CLASS}
           data-home-item-id={track.id}
         >
           {t('sing')}
-        </a>
+        </TrackLink>
       </div>
     </section>
   );

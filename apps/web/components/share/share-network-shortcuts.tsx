@@ -1,3 +1,5 @@
+import Link from 'next/link';
+
 import { buttonVariants } from '@/components/ui/button';
 
 import {
@@ -21,14 +23,14 @@ export function ShareNetworkShortcuts({
     <ul aria-label={label} className="flex flex-wrap gap-2">
       {SHARE_NETWORKS.map((network) => (
         <li key={network}>
-          <a
+          <Link
             href={shareHref(network, message)}
             target="_blank"
             rel="noopener noreferrer"
             className={buttonVariants({ variant: 'outline' })}
           >
             {networkName(network)}
-          </a>
+          </Link>
         </li>
       ))}
     </ul>

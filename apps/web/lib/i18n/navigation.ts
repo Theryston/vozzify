@@ -1,9 +1,11 @@
 import { createNavigation } from 'next-intl/navigation';
 
+import { IntentLink } from './intent-link';
 import { routing } from './routing';
 
+export const Link = IntentLink;
+
 export const {
-  Link,
   getPathname,
   redirect,
   permanentRedirect,

@@ -6,10 +6,10 @@ import { NotFoundPage } from '@/components/not-found-page';
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('notFound');
 
+  // Next already emits a noindex tag for a 404 response.
   return {
     title: t('metaTitle'),
     description: t('metaDescription'),
-    robots: { index: false },
   };
 }
 

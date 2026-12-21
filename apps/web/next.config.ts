@@ -23,6 +23,9 @@ const cacheHandler = new URL('./cache-handlers/redis.ts', import.meta.url).href;
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
+  // Keep recently visited and intent-prefetched pages in this tab. The
+  // server cache is separate, and auth changes refresh the router.
+  experimental: { staleTimes: { dynamic: 60, static: 60 } },
   images: {
     remotePatterns: [
       {

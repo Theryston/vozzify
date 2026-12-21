@@ -160,6 +160,10 @@ export async function proxy(request: NextRequest) {
 
   // A URL that already has a locale is always respected.
   if (isLocale(firstSegment)) {
+    // A direct visit to the rewrite destination also needs a real 404.
+    if (pathname === `/${firstSegment}/not-found`) {
+      return NextResponse.next({ status: 404 });
+    }
     // Catalog IDs need a verdict before anything streams (see above).
     return (
       (await checkCatalogRoute(request)) ??

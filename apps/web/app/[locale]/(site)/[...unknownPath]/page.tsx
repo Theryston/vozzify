@@ -1,24 +1,24 @@
 import { notFound } from 'next/navigation';
 
+import { NotFoundPage } from '@/components/not-found-page';
+
 /**
- * Any path under the locale that no route matches. `notFound()` renders the
- * `not-found.tsx` of the `(site)` segment: a real 404 status, inside the site
- * layout. The blocking render (`instant = false`) decides the status before
- * anything is sent. Awaiting `params` makes it a request-time render, like the
- * scoped unknown-ID pages; without it the status came back as 200.
- *
- * Cache Components needs at least one static param, so one placeholder path is
- * built. Every other unknown path is rendered on request.
+ * The proxy sets a 404 before rewriting missing resources here. Render its
+ * destination in the request so the status survives and visitors can use
+ * the recovery links even before the client scripts run. Throwing notFound
+ * for the generated path leaves the error document empty until hydration.
  */
 export const instant = false;
 
 export function generateStaticParams() {
-  return [{ unknownPath: ['not-found'] }];
+  // Prebuilding the rewrite destination would cache a 200 status with it.
+  return [{ unknownPath: ['unknown'] }];
 }
 
 export default async function UnknownPath({
   params,
 }: PageProps<'/[locale]/[...unknownPath]'>) {
-  await params;
-  notFound();
+  const { unknownPath } = await params;
+  if (unknownPath.length !== 1 || unknownPath[0] !== 'not-found') notFound();
+  return <NotFoundPage />;
 }

@@ -6,6 +6,7 @@ import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
+import { useListScroll } from '@/hooks/use-list-scroll';
 import {
   fetchHomeRowsPage,
   restartHomeRowsAfterExpiredVisit,
@@ -45,6 +46,7 @@ export function HomeRows({
   locale: Locale;
   initialPage: HomeFeedPage;
 }) {
+  useListScroll();
   const {
     data,
     error,

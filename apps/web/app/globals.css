@@ -266,6 +266,10 @@
   * {
     @apply border-border outline-ring/50;
   }
+  a:has(> [data-navigation-pending]) {
+    cursor: progress;
+    opacity: 0.75;
+  }
   body {
     @apply bg-background text-foreground;
   }
