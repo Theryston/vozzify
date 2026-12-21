@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { Suspense } from 'react';
+import { NavigationFallback } from '@/components/navigation-fallback';
 
 import { AuthFormSkeleton } from '@/features/auth/components/auth-form-skeleton';
 import { AuthShell } from '@/features/auth/components/auth-shell';
@@ -20,7 +21,13 @@ export async function generateMetadata(): Promise<Metadata> {
 export default function VerifyEmailPage() {
   return (
     <AuthShell step="verifyEmail">
-      <Suspense fallback={<AuthFormSkeleton fields={1} />}>
+      <Suspense
+        fallback={
+          <NavigationFallback>
+            <AuthFormSkeleton fields={1} />
+          </NavigationFallback>
+        }
+      >
         <VerifyEmailStep />
       </Suspense>
     </AuthShell>

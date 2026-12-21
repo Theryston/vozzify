@@ -1,3 +1,4 @@
+import { NavigationFallback } from '@/components/navigation-fallback';
 import { ProfileBannerSkeleton } from '@/features/users/components/profile-banner-skeleton';
 
 /**
@@ -9,8 +10,10 @@ import { ProfileBannerSkeleton } from '@/features/users/components/profile-banne
  */
 export default async function UserProfileLoading() {
   return (
-    <div className="flex min-h-[calc(100vh-3rem)] flex-col gap-8">
-      <ProfileBannerSkeleton />
-    </div>
+    <NavigationFallback>
+      <div className="flex min-h-[calc(100vh-3rem)] flex-col gap-8">
+        <ProfileBannerSkeleton />
+      </div>
+    </NavigationFallback>
   );
 }

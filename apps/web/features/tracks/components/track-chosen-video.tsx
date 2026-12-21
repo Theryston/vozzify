@@ -1,6 +1,7 @@
 import type { TrackProcessingVideo } from '@vozzify/contracts';
 import { ExternalLinkIcon } from 'lucide-react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
 import { youtubeThumbnailUrl, youtubeWatchUrl } from '../youtube-links';
@@ -34,7 +35,7 @@ export function TrackChosenVideo({ video }: { video: TrackProcessingVideo }) {
         <p className="text-muted-foreground text-sm">
           {t(`source.${video.source}`)}
         </p>
-        <a
+        <Link
           href={youtubeWatchUrl(video.id)}
           target="_blank"
           rel="noopener noreferrer"
@@ -42,7 +43,7 @@ export function TrackChosenVideo({ video }: { video: TrackProcessingVideo }) {
         >
           {t('watch')}
           <ExternalLinkIcon aria-hidden="true" className="size-3.5" />
-        </a>
+        </Link>
       </div>
     </section>
   );

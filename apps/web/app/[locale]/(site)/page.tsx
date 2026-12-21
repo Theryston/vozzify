@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { Suspense } from 'react';
+import { NavigationFallback } from '@/components/navigation-fallback';
 
 import { HomeFeed } from '@/features/home/components/home-feed';
 import { HomeFeedSkeleton } from '@/features/home/components/home-feed-skeleton';
@@ -26,7 +27,13 @@ export default function HomePage() {
   return (
     <>
       <HomeStructuredData />
-      <Suspense fallback={<HomeFeedSkeleton />}>
+      <Suspense
+        fallback={
+          <NavigationFallback>
+            <HomeFeedSkeleton />
+          </NavigationFallback>
+        }
+      >
         <HomeFeed />
       </Suspense>
     </>

@@ -10,6 +10,7 @@ import {
 } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { useListScroll } from '@/hooks/use-list-scroll';
 import type { CursorPagesQuery } from '@/lib/cursor-pages-query';
 
 import { groupTracksByHeading, type TrackGroup } from '../track-groups';
@@ -55,6 +56,7 @@ export function PaginatedTrackGrid<TItem extends GridItem>({
   headerAction,
   ...body
 }: PaginatedTrackGridProps<TItem>) {
+  useListScroll();
   return (
     <TracksSection
       headingId={headingId}
